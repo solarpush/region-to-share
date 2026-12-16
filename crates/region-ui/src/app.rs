@@ -33,8 +33,8 @@ use region_platform::integrate::IntegrationStatus;
 use region_platform::{
     bring_window_to_front, copy_frame_to_clipboard, detect_system_color_scheme,
     pick_video_file_blocking, save_frame_png, set_window_keep_below, set_window_minimized,
-    set_window_opacity, AppPaths, DesktopEnvironment, DisplayServer, ResourceMonitor,
-    SystemColorScheme,
+    set_window_opacity, AppPaths, DesktopEnvironment, DisplayServer, PackageFormat,
+    ResourceMonitor, SystemColorScheme,
 };
 use region_recorder::{
     expand_output_path, EncoderCapabilities, FfmpegPipeRecorder, RecorderBackend, RecordingJob,
@@ -161,6 +161,15 @@ pub fn run_gui(
     store: ConfigStore,
     intent: LaunchIntent,
 ) -> Result<(), eframe::Error> {
+    // Inside Flatpak on a Wayland session, `--socket=fallback-x11` intentionally blocks the X11
+    // socket, yet `DISPLAY` may still be inherited in the environment — causing `egui_winit`'s
+    // internal `arboard` clipboard init to stall for several seconds waiting on an X11 timeout.
+    // Clearing `DISPLAY` only when BOTH `Flatpak` and `Wayland` are active avoids the stall while
+    // keeping pure X11 sessions 100% functional.
+    if PackageFormat::detect() == PackageFormat::Flatpak && DisplayServer::detect().is_wayland() {
+        std::env::remove_var("DISPLAY");
+    }
+
     apply_locale(&store.config.ui.language);
 
     let system_dark = runtime.block_on(async {

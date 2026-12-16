@@ -357,6 +357,14 @@ pub fn detect_v4l2loopback_device() -> Option<PathBuf> {
 async fn run_kwin_script(js_source: &str) -> bool {
     use zbus::Connection;
 
+    // Inside Flatpak confinement, `org.kde.KWin` is isolated from the sandbox session bus
+    // (and host KWin cannot read sandbox `/run/user/<uid>/.flatpak/...` temp files); standard
+    // Wayland `xdg_toplevel` commands handle fullscreen/minimize/focus instead.
+    if PackageFormat::detect() == PackageFormat::Flatpak {
+        log::debug!("[KWin] Skipping KWin D-Bus script inside Flatpak sandbox");
+        return false;
+    }
+
     let conn = match Connection::session().await {
         Ok(c) => c,
         Err(e) => {

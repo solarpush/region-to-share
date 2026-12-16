@@ -46,6 +46,10 @@ modules:
   # ── Thème de curseurs Adwaita (absent du runtime org.freedesktop.Platform) ─────
   - name: adwaita-icon-theme
     buildsystem: meson
+    cleanup:
+      - /share/icons/Adwaita/symbolic*
+      - /share/icons/Adwaita/*x*
+      - /share/pkgconfig
     sources:
       - type: archive
         url: https://download.gnome.org/sources/adwaita-icon-theme/46/adwaita-icon-theme-46.0.tar.xz
@@ -84,6 +88,7 @@ modules:
       - install -Dm755 target/release/region-to-share /app/bin/region-to-share
 
       # ── Intégrations KDE Plasma 6 & GNOME Shell ─────────────────────────────
+      - mkdir -p /app/share/region-to-share
       - cp -r integrations /app/share/region-to-share/integrations
 
       # ── Licence ─────────────────────────────────────────────────────────────
