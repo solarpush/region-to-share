@@ -109,6 +109,11 @@ make lint
 ### Snap Package (`core24`)
 
 ```bash
+# Containerized build via Podman / Docker (works on Fedora, Ubuntu, Arch, etc.)
+make package-snap    # -> dist/region-to-share_3.0.0_amd64.snap
+sudo snap install --dangerous dist/region-to-share_3.0.0_amd64.snap
+
+# Or directly with snapcraft CLI
 sudo snap install snapcraft --classic
 snapcraft
 sudo snap install --dangerous region-to-share_3.0.0_amd64.snap

@@ -13,6 +13,7 @@ use parking_lot::RwLock;
 use region_core::{Rectangle, SessionStateKind};
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
+use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 use zbus::{interface, Connection, Proxy};
 
@@ -222,7 +223,8 @@ pub struct DbusServiceHandle {
 }
 
 impl DbusServiceHandle {
-    /// Register `io.github.solarpush.RegionToShare` on the session D-Bus.
+    /// Register `io.github.solarpush.RegionToShare` on the session D-Bus as the primary
+    /// interactive GUI owner (replaces any idle background `region-to-share daemon`).
     pub async fn start(
         state: SharedSessionState,
         cmd_tx: UnboundedSender<IpcCommand>,
@@ -235,9 +237,43 @@ impl DbusServiceHandle {
         };
         let connection = Connection::session().await?;
         connection.object_server().at(DBUS_PATH, iface).await?;
-        connection.request_name(DBUS_NAME).await?;
-        info!("[D-Bus] Registered service {} at {}", DBUS_NAME, DBUS_PATH);
+        connection
+            .request_name_with_flags(
+                DBUS_NAME,
+                RequestNameFlags::AllowReplacement | RequestNameFlags::ReplaceExisting,
+            )
+            .await?;
+        info!("[D-Bus] Registered primary service {} at {}", DBUS_NAME, DBUS_PATH);
         Ok(Self { connection })
+    }
+
+    /// Register `io.github.solarpush.RegionToShare` for the background idle daemon,
+    /// yielding automatically whenever an interactive GUI session starts.
+    pub async fn start_daemon(
+        state: SharedSessionState,
+        cmd_tx: UnboundedSender<IpcCommand>,
+        on_wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Self, zbus::Error> {
+        let iface = RegionToShareDbus {
+            state,
+            cmd_tx,
+            on_wake,
+        };
+        let connection = Connection::session().await?;
+        connection.object_server().at(DBUS_PATH, iface).await?;
+        connection
+            .request_name_with_flags(DBUS_NAME, RequestNameFlags::AllowReplacement.into())
+            .await?;
+        info!("[D-Bus] Registered idle daemon {} at {}", DBUS_NAME, DBUS_PATH);
+        Ok(Self { connection })
+    }
+
+    /// Re-arm `AllowReplacement` ownership tracking after an interactive child GUI exits.
+    pub async fn ensure_daemon_name(&self) {
+        let _ = self
+            .connection
+            .request_name_with_flags(DBUS_NAME, RequestNameFlags::AllowReplacement.into())
+            .await;
     }
 
     /// Emit `StateChanged` + property invalidations to wake KDE/GNOME indicators immediately.
@@ -386,6 +422,88 @@ impl DbusClient {
                     .map_err(|e| e.to_string())?;
                 Ok(format!("region updated to {region}"))
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_daemon_and_gui_dbus_name_handoff() {
+        if std::env::var("DBUS_SESSION_BUS_ADDRESS").is_err() {
+            // Skip gracefully in isolated sandboxes without a session bus.
+            return;
+        }
+
+        let daemon_state = Arc::new(RwLock::new(SessionStatusSnapshot {
+            state: SessionStateKind::Idle,
+            backend_name: "daemon".into(),
+            ..Default::default()
+        }));
+        let (daemon_tx, _daemon_rx) = tokio::sync::mpsc::unbounded_channel();
+        let daemon_dbus = DbusServiceHandle::start_daemon(
+            Arc::clone(&daemon_state),
+            daemon_tx,
+            Arc::new(|| {}),
+        )
+        .await
+        .expect("daemon start_daemon");
+
+        let client = DbusClient::connect().await.expect("client connect");
+        assert_eq!(client.get_status().await.unwrap().backend_name, "daemon");
+
+        // Session 1: Interactive GUI takes over primary ownership
+        {
+            let gui_state = Arc::new(RwLock::new(SessionStatusSnapshot {
+                state: SessionStateKind::Sharing,
+                backend_name: "portal-pipewire".into(),
+                current_fps: 60.0,
+                ..Default::default()
+            }));
+            let (gui_tx, mut gui_rx) = tokio::sync::mpsc::unbounded_channel();
+            let _gui_dbus = DbusServiceHandle::start(
+                Arc::clone(&gui_state),
+                gui_tx,
+                Arc::new(|| {}),
+            )
+            .await
+            .expect("gui start");
+
+            let snap = client.get_status().await.unwrap();
+            assert_eq!(snap.backend_name, "portal-pipewire");
+            assert_eq!(snap.state, SessionStateKind::Sharing);
+
+            client.send_command(&IpcCommand::Pause).await.unwrap();
+            assert!(matches!(gui_rx.recv().await, Some(IpcCommand::Pause)));
+        }
+
+        // GUI closed -> daemon must automatically resume primary ownership
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        daemon_dbus.ensure_daemon_name().await;
+        let snap_after = client.get_status().await.unwrap();
+        assert_eq!(snap_after.backend_name, "daemon");
+
+        // Session 2: Second GUI launch must also cleanly replace daemon
+        {
+            let gui2_state = Arc::new(RwLock::new(SessionStatusSnapshot {
+                state: SessionStateKind::Recording,
+                backend_name: "gui-session-2".into(),
+                ..Default::default()
+            }));
+            let (gui2_tx, _gui2_rx) = tokio::sync::mpsc::unbounded_channel();
+            let _gui2_dbus = DbusServiceHandle::start(
+                Arc::clone(&gui2_state),
+                gui2_tx,
+                Arc::new(|| {}),
+            )
+            .await
+            .expect("gui2 start");
+
+            let snap2 = client.get_status().await.unwrap();
+            assert_eq!(snap2.backend_name, "gui-session-2");
+            assert_eq!(snap2.state, SessionStateKind::Recording);
         }
     }
 }
