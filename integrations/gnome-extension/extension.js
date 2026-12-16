@@ -74,6 +74,8 @@ class RegionQuickToggle extends QuickSettings.QuickMenuToggle {
         });
 
         this._ext = extension;
+        this._isPaused = false;
+        this._isRecording = false;
         this.menu.setHeader('camera-video-symbolic', _('Region to Share'), _('Share or record any screen area'));
 
         this._actionsSection = new PopupMenu.PopupMenuSection();
@@ -83,7 +85,7 @@ class RegionQuickToggle extends QuickSettings.QuickMenuToggle {
             this._ext.callProxy(p => p.StartShareRemote(false, '', false, () => {}));
         });
         this._actionsSection.addAction(_('Record Region Live (MKV/MP4)'), () => {
-            this._ext.callProxy(p => p.StartRecordRemote(false, '', '', true, () => {}));
+            this._ext.callProxy(p => p.StartRecordRemote(false, '', '', false, () => {}));
         });
         this._actionsSection.addAction(_('Virtual Camera (Webcam)'), () => {
             this._ext.callProxy(p => p.StartShareRemote(false, '', true, () => {}));
@@ -94,9 +96,27 @@ class RegionQuickToggle extends QuickSettings.QuickMenuToggle {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+        this._pauseItem = new PopupMenu.PopupMenuItem(_('Pause Stream'));
+        this._pauseItem.connect('activate', () => {
+            if (this._isPaused) {
+                this._ext.callProxy(p => p.ResumeRemote(() => this._ext.refreshNow()));
+            } else {
+                this._ext.callProxy(p => p.PauseRemote(() => this._ext.refreshNow()));
+            }
+        });
+        this._pauseItem.visible = false;
+        this.menu.addMenuItem(this._pauseItem);
+
+        this._toggleRecItem = new PopupMenu.PopupMenuItem(_('Start Live Recording'));
+        this._toggleRecItem.connect('activate', () => {
+            this._ext.callProxy(p => p.ToggleRecordRemote(() => this._ext.refreshNow()));
+        });
+        this._toggleRecItem.visible = false;
+        this.menu.addMenuItem(this._toggleRecItem);
+
         this._stopItem = new PopupMenu.PopupMenuItem(_('Stop Active Session'));
         this._stopItem.connect('activate', () => {
-            this._ext.callProxy(p => p.StopRemote(() => {}));
+            this._ext.callProxy(p => p.StopRemote(() => this._ext.refreshNow()));
         });
         this._stopItem.visible = false;
         this.menu.addMenuItem(this._stopItem);
@@ -107,7 +127,7 @@ class RegionQuickToggle extends QuickSettings.QuickMenuToggle {
 
         this.connect('clicked', () => {
             if (this._ext.isActive) {
-                this._ext.callProxy(p => p.StopRemote(() => {}));
+                this._ext.callProxy(p => p.StopRemote(() => this._ext.refreshNow()));
             } else {
                 this._ext.callProxy(p => p.StartShareRemote(false, '', false, () => {}));
             }
@@ -117,11 +137,23 @@ class RegionQuickToggle extends QuickSettings.QuickMenuToggle {
     updateState(snap) {
         const st = snap.state || 'idle';
         const active = st !== 'idle' && st !== 'selecting';
-        const rec = st === 'recording' || st === 'sharing+recording';
+        const paused = st === 'paused';
+        const rec = st === 'recording' || st === 'sharing+recording' || (paused && !!snap.output_file);
 
+        this._isPaused = paused;
+        this._isRecording = rec;
         this.checked = active;
+        this._pauseItem.visible = active;
+        this._pauseItem.label.text = paused ? _('Resume Stream') : _('Pause Stream');
+        this._toggleRecItem.visible = active;
+        this._toggleRecItem.label.text = rec ? _('Stop Live Recording') : _('Start Live Recording');
         this._stopItem.visible = active;
-        if (rec) {
+
+        if (paused) {
+            this.subtitle = rec
+                ? `⏸ ${_('PAUSED')} · REC ${formatDuration(snap.elapsed_seconds || 0)}`
+                : `⏸ ${_('PAUSED')}`;
+        } else if (rec) {
             this.subtitle = `● REC ${formatDuration(snap.elapsed_seconds || 0)}`;
         } else if (active) {
             this.subtitle = `● LIVE · ${Math.round(snap.current_fps || 0)} FPS`;
@@ -137,7 +169,7 @@ class RegionIndicator extends QuickSettings.SystemIndicator {
         super._init();
         this._ext = extension;
 
-        // Compact Top Bar pill visible whenever sharing or recording
+        // Compact Top Bar pill visible whenever sharing or recording (if enabled in GSettings)
         this._pill = new St.BoxLayout({
             style_class: 'region-to-share-pill',
             y_align: Clutter.ActorAlign.CENTER,
@@ -153,20 +185,31 @@ class RegionIndicator extends QuickSettings.SystemIndicator {
         this.quickSettingsItems.push(this._toggle);
     }
 
-    updateState(snap) {
+    updateState(snap, showTopbarPill) {
         this._toggle.updateState(snap);
         const st = snap.state || 'idle';
         const active = st !== 'idle' && st !== 'selecting';
-        const rec = st === 'recording' || st === 'sharing+recording';
+        const paused = st === 'paused';
+        const rec = st === 'recording' || st === 'sharing+recording' || (paused && !!snap.output_file);
 
-        this._pill.visible = active;
-        if (rec) {
-            this._pill.remove_style_class_name('live');
+        this._pill.visible = active && showTopbarPill;
+        this._pill.remove_style_class_name('live');
+        this._pill.remove_style_class_name('recording');
+        this._pill.remove_style_class_name('paused');
+
+        if (paused) {
+            this._pill.add_style_class_name('paused');
+            this._dot.text = '⏸';
+            this._label.text = rec
+                ? `${_('PAUSED')} ${formatDuration(snap.elapsed_seconds || 0)}`
+                : _('PAUSED');
+        } else if (rec) {
             this._pill.add_style_class_name('recording');
+            this._dot.text = '●';
             this._label.text = `REC ${formatDuration(snap.elapsed_seconds || 0)}`;
         } else if (active) {
-            this._pill.remove_style_class_name('recording');
             this._pill.add_style_class_name('live');
+            this._dot.text = '●';
             this._label.text = 'LIVE';
         }
     }
@@ -180,9 +223,15 @@ class RegionIndicator extends QuickSettings.SystemIndicator {
 export default class RegionToShareExtension extends Extension {
     enable() {
         this.isActive = false;
+        this._lastSnap = { state: 'idle' };
         this._proxy = null;
         this._signalIds = [];
         this._pollSource = null;
+
+        this._settings = this.getSettings();
+        this._settingsChangedId = this._settings.connect('changed::show-topbar-pill', () => {
+            this._applySnapshot(this._lastSnap);
+        });
 
         this._indicator = new RegionIndicator(this);
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
@@ -192,6 +241,21 @@ export default class RegionToShareExtension extends Extension {
             this._refreshStatus();
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    _showTopbarPill() {
+        return this._settings ? this._settings.get_boolean('show-topbar-pill') : true;
+    }
+
+    _applySnapshot(snap) {
+        this._lastSnap = snap || { state: 'idle' };
+        const st = this._lastSnap.state || 'idle';
+        this.isActive = st !== 'idle' && st !== 'selecting';
+        this._indicator?.updateState(this._lastSnap, this._showTopbarPill());
+    }
+
+    refreshNow() {
+        this._refreshStatus();
     }
 
     _connectProxy() {
@@ -244,9 +308,7 @@ export default class RegionToShareExtension extends Extension {
             if (err || !json) return;
             try {
                 const snap = JSON.parse(json);
-                const st = snap.state || 'idle';
-                this.isActive = st !== 'idle' && st !== 'selecting';
-                this._indicator?.updateState(snap);
+                this._applySnapshot(snap);
             } catch (_) {
                 // ignore
             }
@@ -258,6 +320,11 @@ export default class RegionToShareExtension extends Extension {
             GLib.Source.remove(this._pollSource);
             this._pollSource = null;
         }
+        if (this._settings && this._settingsChangedId) {
+            this._settings.disconnect(this._settingsChangedId);
+            this._settingsChangedId = null;
+        }
+        this._settings = null;
         if (this._proxy) {
             for (const id of this._signalIds) {
                 this._proxy.disconnectSignal(id);

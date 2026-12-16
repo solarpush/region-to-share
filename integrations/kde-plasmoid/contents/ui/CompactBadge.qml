@@ -19,7 +19,7 @@ MouseArea {
             if (root.isActive) {
                 root.callDbus("ToggleRecord");
             } else {
-                root.callDbus("StartShare bsb true \"\" false");
+                root.callDbus("StartShare bsb true '' false");
             }
         } else {
             root.expanded = !root.expanded;
@@ -37,8 +37,12 @@ MouseArea {
 
             Kirigami.Icon {
                 anchors.fill: parent
-                source: root.isRecording ? "media-record" : "camera-video-symbolic"
-                color: root.isRecording ? "#ff4d5e" : (root.isActive ? "#2dd4bf" : Kirigami.Theme.textColor)
+                source: root.isPaused
+                    ? "media-playback-pause"
+                    : (root.isRecording ? "media-record" : "camera-video-symbolic")
+                color: root.isPaused
+                    ? "#f59e0b"
+                    : (root.isRecording ? "#ff4d5e" : (root.isActive ? "#2dd4bf" : Kirigami.Theme.textColor))
             }
 
             Rectangle {
@@ -48,7 +52,7 @@ MouseArea {
                 radius: 4
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                color: root.isRecording ? "#ff4d5e" : (root.isPaused ? "#f59e0b" : "#2dd4bf")
+                color: root.isPaused ? "#f59e0b" : (root.isRecording ? "#ff4d5e" : "#2dd4bf")
                 border.color: Kirigami.Theme.backgroundColor
                 border.width: 1
             }
@@ -56,12 +60,16 @@ MouseArea {
 
         PlasmaComponents3.Label {
             visible: root.isActive
-            text: root.isRecording
-                ? root.formatDuration(root.elapsedSeconds)
-                : (Math.round(root.currentFps) + " FPS")
+            text: root.isPaused
+                ? i18n("PAUSED")
+                : (root.isRecording
+                    ? root.formatDuration(root.elapsedSeconds)
+                    : (Math.round(root.currentFps) + " FPS"))
             font.pixelSize: Math.round(Kirigami.Theme.smallFont.pixelSize)
             font.family: "monospace"
-            color: root.isRecording ? "#ff4d5e" : Kirigami.Theme.textColor
+            color: root.isPaused
+                ? "#f59e0b"
+                : (root.isRecording ? "#ff4d5e" : Kirigami.Theme.textColor)
         }
     }
 }

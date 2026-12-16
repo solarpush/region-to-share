@@ -9,11 +9,11 @@ use parking_lot::RwLock;
 use region_capture::{AutoBackend, CaptureBackend};
 use region_config::ConfigStore;
 use region_core::{
-    AspectRatio, AudioMode, ContainerFormat, HardwareEncoder, PresetAction, Rectangle,
-    SessionStateKind, VideoCodec,
+    AspectRatio, AudioMode, ContainerFormat, HardwareEncoder, PortalSelectionStrategy,
+    PresetAction, Rectangle, SessionStateKind, VideoCodec,
 };
 use region_ipc::{IpcCommand, IpcResponse, SessionStatusSnapshot};
-use region_overlay::OverlayCapabilities;
+use region_overlay::{BorderStyle, CaptureBorderHandle, OverlayCapabilities};
 use region_platform::{
     copy_frame_to_clipboard, save_frame_png, AppPaths, DesktopEnvironment, DisplayServer,
     PackageFormat,
@@ -393,11 +393,13 @@ fn main() {
             if let Some(f) = fps {
                 store.config.capture.frame_rate = f.clamp(1, 240);
             }
+            let use_native_portal = native_portal
+                || store.config.portal.selection_strategy == PortalSelectionStrategy::NativeDirect;
             match resolve_target_region(&store, region.as_deref(), preset.as_deref()) {
                 Ok(resolved) => {
                     let intent = LaunchIntent::Share {
                         region: resolved,
-                        native_portal,
+                        native_portal: use_native_portal,
                         virtual_cam,
                     };
                     if let Err(e) = run_gui(runtime, store, intent) {
@@ -458,15 +460,18 @@ fn main() {
                 }
             };
 
+            let use_native_portal = native_portal
+                || store.config.portal.selection_strategy == PortalSelectionStrategy::NativeDirect;
+
             let run_headless = headless
-                || (!also_share && (resolved.is_some() || native_portal))
+                || (!also_share && (resolved.is_some() || use_native_portal))
                 || matches!(output.as_deref(), Some("-"));
 
             if run_headless {
                 let res = runtime.block_on(run_headless_record(
                     &mut store,
                     resolved,
-                    native_portal,
+                    use_native_portal,
                     output,
                     duration,
                     delay,
@@ -483,7 +488,7 @@ fn main() {
                 let intent = LaunchIntent::Record {
                     region: resolved,
                     output: out_path,
-                    native_portal,
+                    native_portal: use_native_portal,
                     also_share,
                 };
                 if let Err(e) = run_gui(runtime, store, intent) {
@@ -780,6 +785,12 @@ async fn run_headless_record(
     let mut recorder = FfmpegPipeRecorder::new();
     recorder.start(job).await.map_err(|e| e.to_string())?;
     let _ = recorder.push_frame(Arc::new(first_frame));
+
+    let _border = if store.config.display.show_capture_border && region.is_some() {
+        CaptureBorderHandle::spawn(init_rect, BorderStyle::Recording)
+    } else {
+        None
+    };
 
     eprintln!(
         "● Recording LIVE -> {} ({}fps, press Ctrl+C to finish cleanly)",

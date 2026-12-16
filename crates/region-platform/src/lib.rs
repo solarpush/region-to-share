@@ -5,6 +5,8 @@
 //! clipboard image/text copy, and standard directories) so that Linux
 //! (Wayland/X11), macOS, and Windows share the same upper-layer architecture.
 
+pub mod integrate;
+
 use region_core::PixelFormat;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -829,6 +831,43 @@ for (var i = 0; i < wins.length; i++) {{
     }
 }
 
+#[cfg(target_os = "linux")]
+fn x11_window_title<C: x11rb::connection::Connection>(conn: &C, win_id: u32) -> Option<String> {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+
+    if let Ok(net_name_cookie) = conn.intern_atom(false, b"_NET_WM_NAME") {
+        if let Ok(net_name) = net_name_cookie.reply() {
+            if let Ok(prop_cookie) =
+                conn.get_property(false, win_id, net_name.atom, x11rb::NONE, 0, 256)
+            {
+                if let Ok(prop) = prop_cookie.reply() {
+                    if !prop.value.is_empty() {
+                        return Some(String::from_utf8_lossy(&prop.value).into_owned());
+                    }
+                }
+            }
+        }
+    }
+
+    let prop = conn
+        .get_property(false, win_id, AtomEnum::WM_NAME, x11rb::NONE, 0, 256)
+        .ok()?
+        .reply()
+        .ok()?;
+    if prop.value.is_empty() {
+        None
+    } else {
+        Some(String::from_utf8_lossy(&prop.value).into_owned())
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn is_x11_controls_hud<C: x11rb::connection::Connection>(conn: &C, win_id: u32) -> bool {
+    x11_window_title(conn, win_id)
+        .map(|t| t.contains("Region to Share Controls"))
+        .unwrap_or(false)
+}
+
 /// Bring our X11 window back to the current virtual desktop, raise it above normal windows,
 /// and request activation via EWMH (`_NET_WM_DESKTOP` + `_NET_ACTIVE_WINDOW`).
 #[cfg(target_os = "linux")]
@@ -883,7 +922,7 @@ fn raise_x11_window(_window_title: &str) -> bool {
             .ok()
             .and_then(|c| c.reply().ok())
             .and_then(|p| p.value32()?.next());
-        if win_pid == Some(my_pid) {
+        if win_pid == Some(my_pid) && !is_x11_controls_hud(&conn, win_id) {
             target_win = Some(win_id);
             break;
         }
@@ -999,7 +1038,7 @@ pub fn move_active_window_to_other_desktop() -> bool {
             )
             .is_ok();
         let _ = conn.flush();
-        return ok;
+        ok
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -1040,6 +1079,100 @@ pub fn lower_active_window() {
             }
         }
     }
+}
+
+/// Set window opacity (`0.1 ..= 1.0`) for the mirror window on X11 (`_NET_WM_WINDOW_OPACITY`)
+/// and KDE Plasma Wayland (`Window.opacity`). Pass `1.0` to restore full opacity.
+pub async fn set_window_opacity(window_title: &str, opacity: f32) -> bool {
+    let clamped = opacity.clamp(0.1, 1.0);
+    #[cfg(target_os = "linux")]
+    {
+        if !DisplayServer::detect().is_wayland() {
+            return set_x11_window_opacity(clamped);
+        }
+        if DesktopEnvironment::detect() != DesktopEnvironment::KdePlasma {
+            return false;
+        }
+        let prelude = kwin_target_matcher_js(window_title);
+        let js = format!(
+            r#"
+{prelude}
+var wins = (typeof workspace.windowList === "function") ? workspace.windowList() : workspace.clientList();
+for (var i = 0; i < wins.length; i++) {{
+    var w = wins[i];
+    if (isTargetWindow(w)) {{
+        try {{ w.opacity = {clamped:.3}; }} catch (e) {{}}
+        break;
+    }}
+}}
+"#
+        );
+        run_kwin_script(&js).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window_title, clamped);
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn set_x11_window_opacity(opacity: f32) -> bool {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
+    use x11rb::wrapper::ConnectionExt as WrapperConnectionExt;
+
+    let Ok((conn, screen_num)) = x11rb::connect(None) else {
+        return false;
+    };
+    let screen = &conn.setup().roots[screen_num];
+    let intern = |name: &[u8]| {
+        conn.intern_atom(false, name)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.atom)
+    };
+    let (Some(a_clients), Some(a_pid), Some(a_opacity)) = (
+        intern(b"_NET_CLIENT_LIST"),
+        intern(b"_NET_WM_PID"),
+        intern(b"_NET_WM_WINDOW_OPACITY"),
+    ) else {
+        return false;
+    };
+
+    let my_pid = std::process::id();
+    let clients: Vec<u32> = conn
+        .get_property(false, screen.root, a_clients, x11rb::NONE, 0, 1024)
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .and_then(|p| p.value32().map(|it| it.collect()))
+        .unwrap_or_default();
+
+    let mut applied = false;
+    for win_id in clients {
+        let win_pid = conn
+            .get_property(false, win_id, a_pid, x11rb::NONE, 0, 1)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .and_then(|p| p.value32()?.next());
+        if win_pid == Some(my_pid) && !is_x11_controls_hud(&conn, win_id) {
+            if (opacity - 1.0).abs() < 0.005 {
+                let _ = conn.delete_property(win_id, a_opacity);
+            } else {
+                let scaled = ((opacity as f64) * (u32::MAX as f64)).round() as u32;
+                let _ = conn.change_property32(
+                    PropMode::REPLACE,
+                    win_id,
+                    a_opacity,
+                    AtomEnum::CARDINAL,
+                    &[scaled],
+                );
+            }
+            applied = true;
+        }
+    }
+    let _ = conn.flush();
+    applied
 }
 
 /// Encode raw BGRA/RGBA frame pixels into an in-memory PNG byte vector.
@@ -1217,5 +1350,11 @@ mod tests {
         assert!(js.contains(r#"var target = "Region \"to\" Share";"#));
         assert!(js.contains("Region to Share Controls"));
         assert!(js.contains("currentDesktopForScreen"));
+    }
+
+    #[test]
+    fn test_locate_bundled_integration_dirs() {
+        assert!(integrate::locate_integration_dir("kde-plasmoid").is_some());
+        assert!(integrate::locate_integration_dir("gnome-extension").is_some());
     }
 }

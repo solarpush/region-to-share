@@ -2,12 +2,14 @@
 
 use crate::icons::Icon;
 use crate::theme::Palette;
-use crate::widgets::pill_button;
+use crate::widgets::{pill_button, status_badge};
 use egui::{ComboBox, RichText, Slider, Ui};
 use region_config::ConfigStore;
 use region_core::{
-    AudioMode, ContainerFormat, HardwareEncoder, HudMode, PauseScreenMode, UiTheme, VideoCodec,
+    AudioMode, ContainerFormat, HardwareEncoder, HudMode, PauseScreenMode, PortalSelectionStrategy,
+    UiTheme, VideoCodec,
 };
+use region_platform::integrate::IntegrationStatus;
 use region_platform::{DesktopEnvironment, DisplayServer, PackageFormat};
 use region_recorder::EncoderCapabilities;
 use rust_i18n::t;
@@ -28,10 +30,19 @@ pub enum SettingsAction {
     Close,
     ClearRestoreToken,
     InstallKdePlasmoid,
+    UninstallKdePlasmoid,
     InstallGnomeExtension,
+    UninstallGnomeExtension,
     ThemeChanged,
     LanguageChanged,
     BrowsePauseVideo,
+}
+
+/// Snapshot of desktop panel integration UI state passed into [`render_settings_view`].
+pub struct IntegrationUiState<'a> {
+    pub status: &'a IntegrationStatus,
+    pub busy: bool,
+    pub feedback: Option<&'a str>,
 }
 
 pub fn render_settings_view(
@@ -40,8 +51,11 @@ pub fn render_settings_view(
     store: &mut ConfigStore,
     active_tab: &mut SettingsTab,
     enc_caps: &EncoderCapabilities,
-    integration_feedback: Option<&str>,
+    integrations: IntegrationUiState<'_>,
 ) -> Option<SettingsAction> {
+    let integration_status = integrations.status;
+    let integration_busy = integrations.busy;
+    let integration_feedback = integrations.feedback;
     let mut action = None;
 
     // Header
@@ -127,6 +141,40 @@ pub fn render_settings_view(
             ui.separator();
             ui.add_space(4.0);
 
+            if DisplayServer::detect().is_wayland() {
+                ui.horizontal(|ui| {
+                    ui.label(t!("settings.portal_strategy"));
+                    let s_auto = t!("settings.portal_auto").to_string();
+                    let s_native = t!("settings.portal_native").to_string();
+                    let s_overlay = t!("settings.portal_overlay").to_string();
+                    let current_lbl = match cfg.portal.selection_strategy {
+                        PortalSelectionStrategy::Auto => s_auto.as_str(),
+                        PortalSelectionStrategy::NativeDirect => s_native.as_str(),
+                        PortalSelectionStrategy::CustomOverlay => s_overlay.as_str(),
+                    };
+                    ComboBox::from_id_salt("portal_strategy_combo")
+                        .selected_text(current_lbl)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut cfg.portal.selection_strategy,
+                                PortalSelectionStrategy::Auto,
+                                &s_auto,
+                            );
+                            ui.selectable_value(
+                                &mut cfg.portal.selection_strategy,
+                                PortalSelectionStrategy::NativeDirect,
+                                &s_native,
+                            );
+                            ui.selectable_value(
+                                &mut cfg.portal.selection_strategy,
+                                PortalSelectionStrategy::CustomOverlay,
+                                &s_overlay,
+                            );
+                        });
+                });
+                ui.add_space(4.0);
+            }
+
             ui.checkbox(
                 &mut cfg.portal.enable_virtual_camera,
                 t!("hub.virtual_cam_toggle"),
@@ -142,9 +190,9 @@ pub fn render_settings_view(
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(if has_token {
-                        "Portal Restore Token: saved (no repeated prompts)"
+                        t!("settings.restore_token_saved")
                     } else {
-                        "Portal Restore Token: none yet"
+                        t!("settings.restore_token_none")
                     })
                     .size(11.5)
                     .color(palette.text_muted),
@@ -166,7 +214,7 @@ pub fn render_settings_view(
                 let items = [
                     (ContainerFormat::Mkv, "MKV (Crash-Safe Live)"),
                     (ContainerFormat::Mp4, "MP4 (Fragmented Crash-Safe)"),
-                    (ContainerFormat::Webm, "WebM (VP9/AV1)"),
+                    (ContainerFormat::Webm, "WebM (VP9 / AV1)"),
                     (ContainerFormat::Gif, "GIF"),
                 ];
                 let lbl = items
@@ -230,17 +278,21 @@ pub fn render_settings_view(
 
             ui.horizontal(|ui| {
                 ui.label(t!("settings.audio"));
+                let a_none = t!("settings.audio_none").to_string();
+                let a_desk = t!("settings.audio_desktop").to_string();
+                let a_mic = t!("settings.audio_mic").to_string();
+                let a_both = t!("settings.audio_both").to_string();
                 let items = [
-                    (AudioMode::None, "No Audio"),
-                    (AudioMode::Desktop, "Desktop Audio"),
-                    (AudioMode::Mic, "Microphone"),
-                    (AudioMode::Both, "Desktop + Microphone"),
+                    (AudioMode::None, a_none.as_str()),
+                    (AudioMode::Desktop, a_desk.as_str()),
+                    (AudioMode::Mic, a_mic.as_str()),
+                    (AudioMode::Both, a_both.as_str()),
                 ];
                 let lbl = items
                     .iter()
                     .find(|(k, _)| *k == rec.audio_mode)
                     .map(|(_, v)| *v)
-                    .unwrap_or("No Audio");
+                    .unwrap_or(a_none.as_str());
                 ComboBox::from_id_salt("rec_audio")
                     .selected_text(lbl)
                     .show_ui(ui, |ui| {
@@ -267,10 +319,7 @@ pub fn render_settings_view(
                 );
             });
 
-            ui.checkbox(
-                &mut rec.remux_mp4_faststart,
-                "Optimize MP4 with +faststart on stop",
-            );
+            ui.checkbox(&mut rec.remux_mp4_faststart, t!("settings.mp4_faststart"));
         }
 
         SettingsTab::Display => {
@@ -279,16 +328,19 @@ pub fn render_settings_view(
 
             ui.horizontal(|ui| {
                 ui.label(t!("settings.hud_mode"));
+                let h_detached = t!("settings.hud_detached").to_string();
+                let h_auto = t!("settings.hud_autohide").to_string();
+                let h_tray = t!("settings.hud_tray").to_string();
                 let items = [
-                    (HudMode::DetachedPill, "Detached Pill (Mirror 100% Pure)"),
-                    (HudMode::AutoHide, "Auto-Hide on Hover"),
-                    (HudMode::TrayOnly, "Panel / CLI Only"),
+                    (HudMode::DetachedPill, h_detached.as_str()),
+                    (HudMode::AutoHide, h_auto.as_str()),
+                    (HudMode::TrayOnly, h_tray.as_str()),
                 ];
                 let lbl = items
                     .iter()
                     .find(|(k, _)| *k == disp.hud_mode)
                     .map(|(_, v)| *v)
-                    .unwrap_or("Detached Pill");
+                    .unwrap_or(h_detached.as_str());
                 ComboBox::from_id_salt("hud_mode_combo")
                     .selected_text(lbl)
                     .show_ui(ui, |ui| {
@@ -298,7 +350,25 @@ pub fn render_settings_view(
                     });
             });
 
+            ui.horizontal(|ui| {
+                ui.label(t!("settings.window_opacity"));
+                let mut pct = (disp.opacity.clamp(0.3, 1.0) * 100.0).round() as i32;
+                if ui.add(Slider::new(&mut pct, 30..=100).suffix("%")).changed() {
+                    disp.opacity = (pct as f32 / 100.0).clamp(0.3, 1.0);
+                }
+            });
+
             ui.checkbox(&mut disp.auto_background, t!("settings.auto_background"));
+            ui.checkbox(&mut disp.show_decorations, t!("settings.show_decorations"));
+            ui.checkbox(&mut disp.always_on_top, t!("settings.always_on_top"));
+            ui.checkbox(&mut disp.show_capture_border, t!("settings.capture_border"));
+            if DisplayServer::detect().is_wayland() {
+                ui.label(
+                    RichText::new(t!("settings.capture_border_wayland_note"))
+                        .size(10.5)
+                        .color(palette.text_muted),
+                );
+            }
             ui.checkbox(&mut ui_cfg.show_selection_grid, t!("settings.selection_grid"));
             ui.checkbox(&mut ui_cfg.show_magnifier, t!("settings.selection_magnifier"));
 
@@ -369,12 +439,20 @@ pub fn render_settings_view(
             ui.horizontal(|ui| {
                 ui.label(t!("settings.theme"));
                 let prev = ui_cfg.theme;
+                let t_auto = t!("settings.theme_auto").to_string();
+                let t_dark = t!("settings.theme_dark").to_string();
+                let t_light = t!("settings.theme_light").to_string();
+                let cur_theme = match ui_cfg.theme {
+                    UiTheme::Auto => t_auto.as_str(),
+                    UiTheme::Dark => t_dark.as_str(),
+                    UiTheme::Light => t_light.as_str(),
+                };
                 ComboBox::from_id_salt("theme_combo")
-                    .selected_text(format!("{:?}", ui_cfg.theme))
+                    .selected_text(cur_theme)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Auto, "Auto (System)");
-                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Dark, "Dark (Midnight)");
-                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Light, "Light (Alabaster)");
+                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Auto, &t_auto);
+                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Dark, &t_dark);
+                        ui.selectable_value(&mut ui_cfg.theme, UiTheme::Light, &t_light);
                     });
                 if ui_cfg.theme != prev {
                     action = Some(SettingsAction::ThemeChanged);
@@ -419,74 +497,150 @@ pub fn render_settings_view(
 
         SettingsTab::Integrations => {
             ui.label(
-                RichText::new("Desktop Panel Components (D-Bus: io.github.solarpush.RegionToShare)")
+                RichText::new(t!("settings.integrations_title"))
                     .strong()
                     .color(palette.text_primary),
             );
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
-                    "Install the native KDE Plasma 6 Plasmoid or GNOME Shell Quick Settings \
-                     extension to start sharing or live recording in 1 click from your top/bottom bar.",
-                )
-                .size(12.0)
-                .color(palette.text_secondary),
+                RichText::new(t!("settings.integrations_desc"))
+                    .size(12.0)
+                    .color(palette.text_secondary),
             );
             ui.add_space(10.0);
 
-            ui.horizontal(|ui| {
-                if pill_button(
-                    ui,
-                    palette,
-                    Icon::Layers,
-                    "Install KDE Plasma 6 Plasmoid",
-                    true,
-                    palette.accent_share,
-                )
-                .clicked()
-                {
-                    action = Some(SettingsAction::InstallKdePlasmoid);
-                }
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if pill_button(
-                    ui,
-                    palette,
-                    Icon::Sparkles,
-                    "Install GNOME Shell Extension",
-                    false,
-                    palette.accent_purple,
-                )
-                .clicked()
-                {
-                    action = Some(SettingsAction::InstallGnomeExtension);
-                }
+            ui.add_enabled_ui(!integration_busy, |ui| {
+                // KDE Plasma 6 row
+                ui.horizontal(|ui| {
+                    let kde_lbl = if integration_status.kde_installed {
+                        t!("settings.update_kde")
+                    } else {
+                        t!("settings.install_kde")
+                    };
+                    if pill_button(
+                        ui,
+                        palette,
+                        Icon::Layers,
+                        &kde_lbl,
+                        true,
+                        palette.accent_share,
+                    )
+                    .clicked()
+                    {
+                        action = Some(SettingsAction::InstallKdePlasmoid);
+                    }
+
+                    status_badge(
+                        ui,
+                        palette,
+                        &if integration_status.kde_installed {
+                            t!("settings.status_installed")
+                        } else {
+                            t!("settings.status_not_installed")
+                        },
+                        if integration_status.kde_installed {
+                            palette.accent_live
+                        } else {
+                            palette.text_muted
+                        },
+                        false,
+                    );
+
+                    if integration_status.kde_installed
+                        && pill_button(
+                            ui,
+                            palette,
+                            Icon::Trash,
+                            &t!("settings.uninstall_kde"),
+                            false,
+                            palette.accent_record,
+                        )
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::UninstallKdePlasmoid);
+                    }
+                });
+
+                ui.add_space(6.0);
+
+                // GNOME Shell row
+                ui.horizontal(|ui| {
+                    let gnome_lbl = if integration_status.gnome_installed {
+                        t!("settings.update_gnome")
+                    } else {
+                        t!("settings.install_gnome")
+                    };
+                    if pill_button(
+                        ui,
+                        palette,
+                        Icon::Sparkles,
+                        &gnome_lbl,
+                        false,
+                        palette.accent_purple,
+                    )
+                    .clicked()
+                    {
+                        action = Some(SettingsAction::InstallGnomeExtension);
+                    }
+
+                    status_badge(
+                        ui,
+                        palette,
+                        &if integration_status.gnome_installed {
+                            t!("settings.status_installed")
+                        } else {
+                            t!("settings.status_not_installed")
+                        },
+                        if integration_status.gnome_installed {
+                            palette.accent_live
+                        } else {
+                            palette.text_muted
+                        },
+                        false,
+                    );
+
+                    if integration_status.gnome_installed
+                        && pill_button(
+                            ui,
+                            palette,
+                            Icon::Trash,
+                            &t!("settings.uninstall_gnome"),
+                            false,
+                            palette.accent_record,
+                        )
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::UninstallGnomeExtension);
+                    }
+                });
             });
 
             if let Some(msg) = integration_feedback {
                 ui.add_space(8.0);
+                let is_err = msg.starts_with('✗');
                 ui.label(
                     RichText::new(msg)
                         .size(11.5)
-                        .color(palette.accent_live),
+                        .color(if is_err {
+                            palette.accent_warn
+                        } else {
+                            palette.accent_live
+                        }),
                 );
             }
 
             ui.add_space(10.0);
             ui.separator();
             ui.label(
-                RichText::new("CLI Quick Commands")
+                RichText::new(t!("settings.cli_commands_title"))
                     .strong()
                     .size(12.0)
                     .color(palette.text_primary),
             );
+            let cmd = PackageFormat::detect().launch_command();
             ui.label(
                 RichText::new(format!(
-                    "• {} share --native-portal\n• {} record -o demo.mkv --fps 60\n• {} toggle-record",
-                    PackageFormat::detect().launch_command(),
-                    PackageFormat::detect().launch_command(),
-                    PackageFormat::detect().launch_command(),
+                    "• {cmd} share --native-portal\n• {cmd} record -o demo.mkv --fps 60\n• {cmd} toggle-record"
                 ))
                 .monospace()
                 .size(11.0)
@@ -500,12 +654,12 @@ pub fn render_settings_view(
             let pkg = PackageFormat::detect();
 
             let rows = [
-                ("Version", format!("v{}", env!("CARGO_PKG_VERSION"))),
-                ("Display Server", ds.label().to_string()),
-                ("Desktop Environment", de.label().to_string()),
-                ("Package Format", format!("{pkg:?}")),
+                (t!("settings.diag_version").to_string(), format!("v{}", env!("CARGO_PKG_VERSION"))),
+                (t!("settings.diag_display").to_string(), ds.label().to_string()),
+                (t!("settings.diag_desktop").to_string(), de.label().to_string()),
+                (t!("settings.diag_package").to_string(), format!("{pkg:?}")),
                 (
-                    "KDE Native Region Portal",
+                    t!("settings.diag_kde_portal").to_string(),
                     if de.has_native_portal_region_picker() {
                         "Supported (KWin stream_region)".into()
                     } else {
@@ -513,20 +667,20 @@ pub fn render_settings_view(
                     },
                 ),
                 (
-                    "FFmpeg",
+                    t!("settings.diag_ffmpeg").to_string(),
                     enc_caps
                         .ffmpeg_version
                         .clone()
                         .unwrap_or_else(|| "Not found in PATH".into()),
                 ),
                 (
-                    "VA-API Render Node",
+                    t!("settings.diag_vaapi").to_string(),
                     enc_caps
                         .vaapi_render_node
                         .clone()
                         .unwrap_or_else(|| "None".into()),
                 ),
-                ("Encoders", enc_caps.encoders.join(", ")),
+                (t!("settings.diag_encoders").to_string(), enc_caps.encoders.join(", ")),
             ];
 
             for (k, v) in rows {

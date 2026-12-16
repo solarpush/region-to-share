@@ -19,6 +19,12 @@
     color: #ff4d5e;
 }
 
+.region-to-share-pill.paused {
+    background-color: rgba(245, 158, 11, 0.24);
+    border: 1px solid rgba(245, 158, 11, 0.85);
+    color: #f59e0b;
+}
+
 .region-to-share-dot {
     font-size: 10px;
 }

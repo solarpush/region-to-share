@@ -12,7 +12,9 @@ use crate::pause_screen::{
     render_pause_video_brand_badge, PauseVideoPlayer,
 };
 use crate::selector::{RegionSelectorView, SelectorOutcome};
-use crate::settings_view::{render_settings_view, SettingsAction, SettingsTab};
+use crate::settings_view::{
+    render_settings_view, IntegrationUiState, SettingsAction, SettingsTab,
+};
 use crate::theme::{apply_theme, install_fonts, Palette};
 use crate::widgets::{action_card, pill_button, status_badge};
 use eframe::egui;
@@ -22,13 +24,17 @@ use region_capture::{AutoBackend, CaptureBackend, Frame, FrameHub};
 use region_config::ConfigStore;
 use region_core::performance::FrameProfiler;
 use region_core::{
-    PauseScreenMode, PixelFormat, PresetAction, Rectangle, SessionStateKind, UiTheme,
+    PauseScreenMode, PixelFormat, PortalSelectionStrategy, PresetAction, Rectangle,
+    SessionStateKind, UiTheme,
 };
 use region_ipc::{IpcCommand, PresetDbusItem, SessionStatusSnapshot};
+use region_overlay::{BorderStyle, CaptureBorderHandle};
+use region_platform::integrate::IntegrationStatus;
 use region_platform::{
     bring_window_to_front, copy_frame_to_clipboard, detect_system_color_scheme,
     pick_video_file_blocking, save_frame_png, set_window_keep_below, set_window_minimized,
-    AppPaths, DesktopEnvironment, DisplayServer, ResourceMonitor, SystemColorScheme,
+    set_window_opacity, AppPaths, DesktopEnvironment, DisplayServer, ResourceMonitor,
+    SystemColorScheme,
 };
 use region_recorder::{
     expand_output_path, EncoderCapabilities, FfmpegPipeRecorder, RecorderBackend, RecordingJob,
@@ -110,6 +116,10 @@ enum UiEvent {
     PortalCancelled,
     RestoreToken(String),
     PauseVideoPicked(PathBuf),
+    IntegrationFinished {
+        feedback: String,
+        status: IntegrationStatus,
+    },
     Error(String),
     Notice(String),
     Stopped,
@@ -138,6 +148,7 @@ enum SessionControl {
         video_path: String,
     },
     ToggleVirtualCam(bool),
+    ToggleBorder(bool),
     TakeSnapshot {
         to_clipboard: bool,
         output: Option<PathBuf>,
@@ -243,7 +254,7 @@ fn apply_locale(lang_setting: &str) {
     } else {
         sys_locale::get_locale()
             .unwrap_or_else(|| "en".to_string())
-            .split(|c: char| c == '-' || c == '_')
+            .split(['-', '_'])
             .next()
             .unwrap_or("en")
             .to_owned()
@@ -316,6 +327,8 @@ struct RegionApp {
     pending_auto_background_at: Option<std::time::Instant>,
     pending_launch_intent: Option<LaunchIntent>,
     toast_notice: Option<(String, std::time::Instant)>,
+    integration_status: IntegrationStatus,
+    integration_busy: bool,
     integration_feedback: Option<String>,
 }
 
@@ -345,6 +358,7 @@ impl RegionApp {
         let active_region = store
             .last_region()
             .unwrap_or_else(|| Rectangle::new(200, 140, 1280, 720));
+        let initial_border = store.config.display.show_capture_border;
 
         Self {
             runtime,
@@ -381,6 +395,7 @@ impl RegionApp {
                 mirror_visible: true,
                 mirror_keep_below: false,
                 virtual_cam_active: false,
+                capture_border_active: initial_border,
                 show_tools: false,
                 show_stats: false,
                 fps: 0.0,
@@ -397,6 +412,8 @@ impl RegionApp {
             pending_auto_background_at: None,
             pending_launch_intent: Some(intent),
             toast_notice: None,
+            integration_status: region_platform::integrate::integration_status(),
+            integration_busy: false,
             integration_feedback: None,
         }
     }
@@ -610,6 +627,7 @@ impl RegionApp {
         self.hud_state.mirror_visible = show_mirror;
         self.hud_state.mirror_keep_below = false;
         self.hud_state.virtual_cam_active = start_vcam;
+        self.hud_state.capture_border_active = self.store.config.display.show_capture_border;
         self.hud_state.show_tools = false;
         self.hud_state.show_stats = self.store.config.performance.show_performance_overlay;
         self.live_frame_phys_size = None;
@@ -688,7 +706,11 @@ impl RegionApp {
         self.pending_hub_lock_at = None;
         self.last_root_hud_size = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
-            egui::WindowLevel::Normal,
+            if self.store.config.display.always_on_top {
+                egui::WindowLevel::AlwaysOnTop
+            } else {
+                egui::WindowLevel::Normal
+            },
         ));
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
@@ -698,6 +720,15 @@ impl RegionApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(120.0, 90.0)));
         ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(egui::vec2(7680.0, 4320.0)));
+
+        let opacity = self.store.config.display.opacity;
+        if (opacity - 1.0).abs() > 0.005 {
+            let title = self.store.config.display.window_title.clone();
+            self.runtime.spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                let _ = set_window_opacity(&title, opacity).await;
+            });
+        }
 
         let ppp = ctx.pixels_per_point().max(1.0);
         let target_pts = if let Some((fw, fh)) = self.live_frame_phys_size {
@@ -789,6 +820,13 @@ impl RegionApp {
         self.pending_hub_lock_at =
             Some(std::time::Instant::now() + std::time::Duration::from_millis(settle_ms));
         self.hub_size_retries = 3;
+
+        if (self.store.config.display.opacity - 1.0).abs() > 0.005 {
+            let title = self.store.config.display.window_title.clone();
+            self.runtime.spawn(async move {
+                let _ = set_window_opacity(&title, 1.0).await;
+            });
+        }
     }
 
     /// Snap mirror window size to exact 1:1 physical pixel match for the active stream.
@@ -876,6 +914,7 @@ impl RegionApp {
                 }
                 IpcCommand::OpenSettings => {
                     self.stop_live_session(ctx, true);
+                    self.integration_status = region_platform::integrate::integration_status();
                     self.screen = AppScreen::Settings;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
@@ -1051,7 +1090,7 @@ impl RegionApp {
                 }
                 UiEvent::PortalCancelled => {
                     self.stop_live_session(ctx, true);
-                    self.set_notice("Portal selection cancelled");
+                    self.set_notice(t!("notice.portal_cancelled").to_string());
                 }
                 UiEvent::RestoreToken(tok) => {
                     self.store.set_restore_token(Some(tok));
@@ -1059,6 +1098,11 @@ impl RegionApp {
                 UiEvent::PauseVideoPicked(path) => {
                     self.store.config.display.pause_video_path = path.display().to_string();
                     let _ = self.store.save();
+                }
+                UiEvent::IntegrationFinished { feedback, status } => {
+                    self.integration_busy = false;
+                    self.integration_status = status;
+                    self.integration_feedback = Some(feedback);
                 }
                 UiEvent::Error(e) => {
                     error!("[UI] {}", e);
@@ -1252,6 +1296,13 @@ impl eframe::App for RegionApp {
                     } else {
                         pending.target_pts
                     };
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
+                        if self.store.config.display.always_on_top {
+                            egui::WindowLevel::AlwaysOnTop
+                        } else {
+                            egui::WindowLevel::Normal
+                        },
+                    ));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(
                         self.store.config.display.show_decorations,
                     ));
@@ -1438,7 +1489,7 @@ impl eframe::App for RegionApp {
                             let _ = self.store.save();
                             self.sync_presets_to_ipc();
                             self.stop_live_session(ctx, true);
-                            self.set_notice(format!("Saved preset \"{name}\""));
+                            self.set_notice(format!("{}: \"{name}\"", t!("notice.preset_saved")));
                         }
                         SelectorOutcome::Cancel => {
                             self.stop_live_session(ctx, true);
@@ -1566,29 +1617,44 @@ impl eframe::App for RegionApp {
                         &mut self.store,
                         &mut self.settings_tab,
                         &self.enc_caps,
-                        self.integration_feedback.as_deref(),
+                        IntegrationUiState {
+                            status: &self.integration_status,
+                            busy: self.integration_busy,
+                            feedback: self.integration_feedback.as_deref(),
+                        },
                     );
                 });
 
                 if let Some(a) = act {
                     match a {
                         SettingsAction::Close => {
+                            self.selector.show_grid = self.store.config.ui.show_selection_grid;
+                            self.selector.show_magnifier = self.store.config.ui.show_magnifier;
                             self.screen = AppScreen::Hub;
                         }
                         SettingsAction::ClearRestoreToken => {
                             self.store.set_restore_token(None);
-                            self.set_notice("Portal restore token cleared");
+                            self.set_notice(t!("notice.token_cleared").to_string());
                         }
                         SettingsAction::InstallKdePlasmoid => {
-                            self.integration_feedback = Some(
-                                "Run `region-to-share integrate install-kde` to install the Plasma 6 Plasmoid."
-                                    .to_string(),
+                            self.spawn_integration_job(ctx, region_platform::integrate::install_kde);
+                        }
+                        SettingsAction::UninstallKdePlasmoid => {
+                            self.spawn_integration_job(
+                                ctx,
+                                region_platform::integrate::uninstall_kde,
                             );
                         }
                         SettingsAction::InstallGnomeExtension => {
-                            self.integration_feedback = Some(
-                                "Run `region-to-share integrate install-gnome` to install the GNOME Shell Extension."
-                                    .to_string(),
+                            self.spawn_integration_job(
+                                ctx,
+                                region_platform::integrate::install_gnome,
+                            );
+                        }
+                        SettingsAction::UninstallGnomeExtension => {
+                            self.spawn_integration_job(
+                                ctx,
+                                region_platform::integrate::uninstall_gnome,
                             );
                         }
                         SettingsAction::ThemeChanged => {
@@ -1636,17 +1702,49 @@ impl eframe::App for RegionApp {
 }
 
 impl RegionApp {
+    fn spawn_integration_job(
+        &mut self,
+        ctx: &egui::Context,
+        job: fn() -> Result<String, String>,
+    ) {
+        if self.integration_busy {
+            return;
+        }
+        self.integration_busy = true;
+        self.integration_feedback = None;
+        let ui_tx = self.ui_tx.clone();
+        let ctx_cl = ctx.clone();
+        self.runtime.spawn(async move {
+            let res = tokio::task::spawn_blocking(job).await;
+            let feedback = match res {
+                Ok(Ok(msg)) => msg,
+                Ok(Err(err)) => format!("✗ {err}"),
+                Err(e) => format!("✗ Installer task failed: {e}"),
+            };
+            let status = region_platform::integrate::integration_status();
+            let _ = ui_tx.send(UiEvent::IntegrationFinished { feedback, status });
+            ctx_cl.request_repaint();
+        });
+    }
+
+    fn default_use_native_portal(&self) -> bool {
+        DisplayServer::detect().is_wayland()
+            && self.store.config.portal.selection_strategy == PortalSelectionStrategy::NativeDirect
+    }
+
     fn render_hub_screen(&mut self, ctx: &egui::Context) {
+        let use_native = self.default_use_native_portal();
+
         // Keyboard shortcuts on QuickHub
         if ctx.input(|i| i.key_pressed(egui::Key::S)) {
-            self.begin_selection(ctx, PendingSelectionAction::Share, false);
+            self.begin_selection(ctx, PendingSelectionAction::Share, use_native);
             return;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::R)) {
             self.begin_selection(
                 ctx,
                 PendingSelectionAction::Record { output: None },
-                false,
+                use_native,
             );
             return;
         }
@@ -1695,6 +1793,7 @@ impl RegionApp {
                         .on_hover_text(t!("settings.title"))
                         .clicked()
                     {
+                        self.integration_status = region_platform::integrate::integration_status();
                         self.screen = AppScreen::Settings;
                     }
                     let next_dark = !self.palette.dark;
@@ -1727,14 +1826,14 @@ impl RegionApp {
                     self.palette,
                     Icon::Share,
                     &t!("hub.share_title"),
-                    "Mirror window",
+                    &t!("hub.share_card_sub"),
                     "S",
                     self.palette.accent_share,
                     card_w,
                 )
                 .clicked()
                 {
-                    self.begin_selection(ctx, PendingSelectionAction::Share, false);
+                    self.begin_selection(ctx, PendingSelectionAction::Share, use_native);
                 }
 
                 if action_card(
@@ -1742,7 +1841,7 @@ impl RegionApp {
                     self.palette,
                     Icon::Record,
                     &t!("hub.record_title"),
-                    "Live MKV / MP4",
+                    &t!("hub.record_card_sub"),
                     "R",
                     self.palette.accent_record,
                     card_w,
@@ -1752,7 +1851,7 @@ impl RegionApp {
                     self.begin_selection(
                         ctx,
                         PendingSelectionAction::Record { output: None },
-                        false,
+                        use_native,
                     );
                 }
 
@@ -1761,7 +1860,7 @@ impl RegionApp {
                     self.palette,
                     Icon::Camera,
                     &t!("hub.snapshot_title"),
-                    "PNG / Clipboard",
+                    &t!("hub.snapshot_card_sub"),
                     "C",
                     self.palette.accent_live,
                     card_w,
@@ -1778,6 +1877,25 @@ impl RegionApp {
                     );
                 }
             });
+
+            let show_kde_native_shortcut = ds.is_wayland()
+                && de.has_native_portal_region_picker()
+                && !use_native;
+            if show_kde_native_shortcut {
+                ui.add_space(6.0);
+                if pill_button(
+                    ui,
+                    self.palette,
+                    Icon::Layers,
+                    &t!("hub.kde_native_btn"),
+                    false,
+                    self.palette.accent_share,
+                )
+                .clicked()
+                {
+                    self.begin_selection(ctx, PendingSelectionAction::Share, true);
+                }
+            }
 
             ui.add_space(12.0);
             ui.separator();
@@ -1863,10 +1981,10 @@ impl RegionApp {
                     status_badge(
                         ui,
                         self.palette,
-                        if self.enc_caps.ffmpeg_available {
-                            "FFmpeg Ready"
+                        &if self.enc_caps.ffmpeg_available {
+                            t!("hub.ffmpeg_ready")
                         } else {
-                            "No FFmpeg"
+                            t!("hub.ffmpeg_missing")
                         },
                         if self.enc_caps.ffmpeg_available {
                             self.palette.accent_live
@@ -1882,8 +2000,9 @@ impl RegionApp {
             let mut launch_preset: Option<(Rectangle, bool)> = None;
             let mut remove_preset_id: Option<String> = None;
 
+            let presets_max_h = if show_kde_native_shortcut { 130.0 } else { 155.0 };
             egui::ScrollArea::vertical()
-                .max_height(155.0)
+                .max_height(presets_max_h)
                 .show(ui, |ui| {
                     if self.store.config.presets.is_empty() {
                         ui.label(
@@ -2098,6 +2217,12 @@ impl RegionApp {
                 } else {
                     PendingSelectionAction::Share
                 };
+                if (self.store.config.display.opacity - 1.0).abs() > 0.005 {
+                    let title = self.store.config.display.window_title.clone();
+                    self.runtime.spawn(async move {
+                        let _ = set_window_opacity(&title, 1.0).await;
+                    });
+                }
                 // Bring the window back to the front (un-minimizing / clearing keepBelow)
                 // FIRST so the fullscreen selection overlay never opens underneath other windows!
                 self.begin_selection_with_recycle(ctx, next_action, false, recycle_rx, true);
@@ -2107,6 +2232,15 @@ impl RegionApp {
                 self.hud_state.virtual_cam_active = next;
                 if let Some(ref tx) = self.session_ctrl {
                     let _ = tx.send(SessionControl::ToggleVirtualCam(next));
+                }
+            }
+            HudAction::ToggleBorder => {
+                let next = !self.hud_state.capture_border_active;
+                self.hud_state.capture_border_active = next;
+                self.store.config.display.show_capture_border = next;
+                let _ = self.store.save();
+                if let Some(ref tx) = self.session_ctrl {
+                    let _ = tx.send(SessionControl::ToggleBorder(next));
                 }
             }
             HudAction::ToggleStats => {
@@ -2336,6 +2470,20 @@ async fn run_capture_pipeline(
     let mut recycle_done_tx: Option<tokio::sync::oneshot::Sender<()>> = None;
     let mut stream_paused = false;
     let mut pause_video: Option<PauseVideoPlayer> = None;
+    let mut current_region = region;
+    let mut border_enabled = cfg.display.show_capture_border && !backend.is_precropped_stream();
+    let initial_border_style = if start_recording {
+        BorderStyle::Recording
+    } else {
+        BorderStyle::Sharing
+    };
+    let mut active_border: Option<(Rectangle, BorderStyle, CaptureBorderHandle)> =
+        if border_enabled {
+            CaptureBorderHandle::spawn(current_region, initial_border_style)
+                .map(|h| (current_region, initial_border_style, h))
+        } else {
+            None
+        };
 
     while !stop_flag.load(Ordering::Relaxed) {
         let loop_start = std::time::Instant::now();
@@ -2351,6 +2499,7 @@ async fn run_capture_pipeline(
                     stop_flag.store(true, Ordering::Relaxed);
                 }
                 SessionControl::UpdateRegion(r) => {
+                    current_region = r;
                     let _ = backend.update_region(r).await;
                     shared_status.write().active_region = Some(r);
                 }
@@ -2445,6 +2594,9 @@ async fn run_capture_pipeline(
                         shared_status.write().virtual_cam_active = false;
                     }
                 }
+                SessionControl::ToggleBorder(enable) => {
+                    border_enabled = enable && !backend.is_precropped_stream();
+                }
                 SessionControl::TakeSnapshot {
                     to_clipboard,
                     output,
@@ -2491,6 +2643,32 @@ async fn run_capture_pipeline(
 
         if stop_flag.load(Ordering::Relaxed) {
             break;
+        }
+
+        // Keep X11 click-through capture border synchronized with live region / recording / pause state
+        let desired_style = if stream_paused {
+            BorderStyle::Paused
+        } else if recorder.is_some() {
+            BorderStyle::Recording
+        } else {
+            BorderStyle::Sharing
+        };
+        if !border_enabled {
+            if let Some((_, _, mut h)) = active_border.take() {
+                h.stop();
+            }
+        } else {
+            let needs_respawn = match &active_border {
+                Some((r, s, _)) => *r != current_region || *s != desired_style,
+                None => true,
+            };
+            if needs_respawn {
+                if let Some((_, _, mut old)) = active_border.take() {
+                    old.stop();
+                }
+                active_border = CaptureBorderHandle::spawn(current_region, desired_style)
+                    .map(|h| (current_region, desired_style, h));
+            }
         }
 
         // While stream is paused: keep Portal / PipeWire backend 100% open & connected,
@@ -2699,6 +2877,9 @@ async fn run_capture_pipeline(
     }
 
     // Graceful shutdown of all outputs
+    if let Some((_, _, mut b)) = active_border.take() {
+        b.stop();
+    }
     if let Some(mut pv) = pause_video.take() {
         pv.stop();
     }

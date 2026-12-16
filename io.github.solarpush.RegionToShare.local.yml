@@ -20,19 +20,15 @@ finish-args:
   - --device=dri
   # ── PipeWire (capture Wayland + Caméra Virtuelle) ──────────────────────────
   - --filesystem=xdg-run/pipewire-0
-  # ── D-Bus (communication avec Plasmoid KDE 6, Extension GNOME & CLI) ───────
-  - --own-name=io.github.solarpush.RegionToShare
+  # Note D-Bus : Flatpak accorde déjà automatiquement la propriété de l'app-id
+  # (`io.github.solarpush.RegionToShare`) sur le bus de session (ne pas ajouter --own-name).
   # ── Enregistrements vidéo live & snapshots ─────────────────────────────────
   - --filesystem=xdg-videos/RegionToShare:create
   - --filesystem=xdg-pictures/RegionToShare:create
   - --socket=pulseaudio
-  # ── Curseurs Wayland ──────────────────────────────────────────────────────
-  # adwaita-icon-theme est compilé dans /app, donc disponible sans accès hôte.
-  - --env=XCURSOR_PATH=/app/share/icons:/usr/share/icons
+  # ── Curseurs Wayland (thème hôte + fallback Adwaita embarqué dans /app) ────
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons:/app/share/icons:/usr/share/icons
   - --env=XCURSOR_THEME=Adwaita
-  - --env=XDG_DATA_DIRS=/app/share:/usr/share
-  # ── Supprimer DISPLAY pour éviter le timeout X11 du clipboard (arboard) ───
-  - --unset-env=DISPLAY
 
 # ── Options de build globales ──────────────────────────────────────────────────
 build-options:

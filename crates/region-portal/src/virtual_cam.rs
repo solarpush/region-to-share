@@ -584,7 +584,7 @@ mod vcam_impl {
         let mainloop = pw::main_loop::MainLoopBox::new(None)?;
         let _ = quit_tx.send(QuitPtr(mainloop.as_raw_ptr()));
 
-        let context = pw::context::ContextBox::new(&mainloop.loop_(), None)?;
+        let context = pw::context::ContextBox::new(mainloop.loop_(), None)?;
         let core = context.connect(None)?;
 
         let stream = pw::stream::StreamBox::new(

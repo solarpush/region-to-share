@@ -22,6 +22,8 @@ struct LegacyV2Settings {
     capture_mode: String,
     #[serde(default)]
     show_performance: bool,
+    #[serde(default = "default_v2_opacity")]
+    window_opacity: f32,
     #[serde(default)]
     auto_send_to_background: bool,
     #[serde(default)]
@@ -36,6 +38,10 @@ struct LegacyV2Settings {
 
 fn default_v2_fps() -> u32 {
     60
+}
+
+fn default_v2_opacity() -> f32 {
+    1.0
 }
 
 #[derive(Debug, Deserialize)]
@@ -146,6 +152,7 @@ impl ConfigStore {
                     _ => CaptureBackendKind::Auto,
                 };
                 cfg.performance.show_performance_overlay = v2.show_performance;
+                cfg.display.opacity = v2.window_opacity.clamp(0.1, 1.0);
                 cfg.display.auto_background = v2.auto_send_to_background;
                 cfg.capture.remember_region = v2.remember_last_region;
                 cfg.capture.auto_use_last_region = v2.auto_use_specific_region;
@@ -260,6 +267,7 @@ mod tests {
             "frame_rate": 45,
             "capture_mode": "portal",
             "show_performance": true,
+            "window_opacity": 0.75,
             "auto_send_to_background": true,
             "remember_last_region": true,
             "auto_use_specific_region": false,
@@ -273,6 +281,7 @@ mod tests {
         assert_eq!(store.config.capture.frame_rate, 45);
         assert_eq!(store.config.capture.backend, CaptureBackendKind::Portal);
         assert!(store.config.performance.show_performance_overlay);
+        assert!((store.config.display.opacity - 0.75).abs() < 0.001);
         assert!(store.config.display.auto_background);
         assert_eq!(
             store.last_region(),

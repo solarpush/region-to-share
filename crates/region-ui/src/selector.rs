@@ -279,7 +279,7 @@ impl RegionSelectorView {
                                 }
                             }
                             ui.separator();
-                            let grid_btn = ui.selectable_label(self.show_grid, "Grid");
+                            let grid_btn = ui.selectable_label(self.show_grid, t!("selector.grid"));
                             if grid_btn.clicked() {
                                 self.show_grid = !self.show_grid;
                             }
@@ -353,7 +353,7 @@ impl RegionSelectorView {
                                         );
                                         te.request_focus();
                                         let enter = ctx.input(|i| i.key_pressed(Key::Enter));
-                                        if pill_button(ui, palette, Icon::Check, "Save", true, palette.accent_live).clicked() || enter {
+                                        if pill_button(ui, palette, Icon::Check, &t!("selector.save"), true, palette.accent_live).clicked() || enter {
                                             let name = if self.preset_name_draft.trim().is_empty() {
                                                 format!("{}×{}", backend_r.width, backend_r.height)
                                             } else {
@@ -391,7 +391,7 @@ impl RegionSelectorView {
                                             outcome = Some(SelectorOutcome::SnapshotClipboard(backend_r));
                                         }
                                         if pill_button(ui, palette, Icon::Bookmark, "", false, palette.accent_warn)
-                                            .on_hover_text("Save Preset")
+                                            .on_hover_text(t!("selector.save_preset_tip"))
                                             .clicked()
                                         {
                                             self.saving_preset = true;

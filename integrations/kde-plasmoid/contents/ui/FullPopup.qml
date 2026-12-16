@@ -34,8 +34,10 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: activeCol.implicitHeight + Kirigami.Units.largeSpacing
         radius: Kirigami.Units.cornerRadius
-        color: root.isRecording ? Qt.rgba(1, 0.3, 0.37, 0.16) : Qt.rgba(0.18, 0.83, 0.75, 0.16)
-        border.color: root.isRecording ? "#ff4d5e" : "#2dd4bf"
+        color: root.isPaused
+            ? Qt.rgba(0.96, 0.62, 0.04, 0.16)
+            : (root.isRecording ? Qt.rgba(1, 0.3, 0.37, 0.16) : Qt.rgba(0.18, 0.83, 0.75, 0.16))
+        border.color: root.isPaused ? "#f59e0b" : (root.isRecording ? "#ff4d5e" : "#2dd4bf")
         border.width: 1
 
         ColumnLayout {
@@ -45,9 +47,13 @@ ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
 
             PlasmaComponents3.Label {
-                text: root.isRecording
-                    ? i18n("● REC %1 · %2", root.formatDuration(root.elapsedSeconds), root.formatBytes(root.bytesWritten))
-                    : i18n("● LIVE · %1 FPS", Math.round(root.currentFps))
+                text: root.isPaused
+                    ? (root.isRecording
+                        ? i18n("⏸ PAUSED · REC %1 · %2", root.formatDuration(root.elapsedSeconds), root.formatBytes(root.bytesWritten))
+                        : i18n("⏸ PAUSED · Stream hidden"))
+                    : (root.isRecording
+                        ? i18n("● REC %1 · %2", root.formatDuration(root.elapsedSeconds), root.formatBytes(root.bytesWritten))
+                        : i18n("● LIVE · %1 FPS", Math.round(root.currentFps)))
                 font.bold: true
             }
 
@@ -59,7 +65,7 @@ ColumnLayout {
                     onClicked: root.callDbus("ToggleRecord")
                 }
                 PlasmaComponents3.Button {
-                    visible: root.isRecording
+                    visible: root.isActive
                     text: root.isPaused ? i18n("Resume") : i18n("Pause")
                     icon.name: root.isPaused ? "media-playback-start" : "media-playback-pause"
                     onClicked: root.callDbus(root.isPaused ? "Resume" : "Pause")
@@ -82,7 +88,7 @@ ColumnLayout {
         text: i18n("Share Region")
         icon.name: "transform-crop"
         onClicked: {
-            root.callDbus("StartShare bsb false \"\" false");
+            root.callDbus("StartShare bsb false '' false");
             root.expanded = false;
         }
     }
@@ -92,7 +98,7 @@ ColumnLayout {
         text: i18n("Record Region Live (MKV / MP4)")
         icon.name: "media-record"
         onClicked: {
-            root.callDbus("StartRecord bssb false \"\" \"\" true");
+            root.callDbus("StartRecord bssb false '' '' false");
             root.expanded = false;
         }
     }
@@ -102,7 +108,7 @@ ColumnLayout {
         text: i18n("Virtual Camera (Webcam)")
         icon.name: "camera-web"
         onClicked: {
-            root.callDbus("StartShare bsb false \"\" true");
+            root.callDbus("StartShare bsb false '' true");
             root.expanded = false;
         }
     }
@@ -112,7 +118,7 @@ ColumnLayout {
         text: i18n("Quick Snapshot to Clipboard")
         icon.name: "camera-photo"
         onClicked: {
-            root.callDbus("TakeSnapshot bs true \"\"");
+            root.callDbus("TakeSnapshot bs true ''");
             root.expanded = false;
         }
     }
@@ -142,14 +148,16 @@ ColumnLayout {
             PlasmaComponents3.ToolButton {
                 icon.name: "media-playback-start"
                 onClicked: {
-                    root.callDbus("StartShare bsb false \"" + modelData.name + "\" false");
+                    var target = root.shellQuote(modelData.id || modelData.name);
+                    root.callDbus("StartShare bsb false " + target + " false");
                     root.expanded = false;
                 }
             }
             PlasmaComponents3.ToolButton {
                 icon.name: "media-record"
                 onClicked: {
-                    root.callDbus("StartRecord bssb false \"" + modelData.name + "\" \"\" true");
+                    var target = root.shellQuote(modelData.id || modelData.name);
+                    root.callDbus("StartRecord bssb false " + target + " '' false");
                     root.expanded = false;
                 }
             }

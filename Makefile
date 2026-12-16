@@ -26,11 +26,13 @@ doctor: ## Exécute le diagnostic système (Wayland Portal v6, KDE, PipeWire, FF
 
 package-kde: ## Construit l'archive .plasmoid distribuable pour KDE Store / Discover
 	mkdir -p dist
+	rm -f dist/org.kde.plasma.regiontoshare-$(VERSION).plasmoid
 	cd integrations/kde-plasmoid && zip -r ../../dist/org.kde.plasma.regiontoshare-$(VERSION).plasmoid .
 	@echo "✓ Created dist/org.kde.plasma.regiontoshare-$(VERSION).plasmoid"
 
 package-gnome: ## Construit le zip distribuable pour extensions.gnome.org (EGO)
 	mkdir -p dist
+	rm -f dist/region-to-share@solarpush.github.io-$(VERSION).shell-extension.zip
 	glib-compile-schemas integrations/gnome-extension/schemas || true
 	cd integrations/gnome-extension && zip -r ../../dist/region-to-share@solarpush.github.io-$(VERSION).shell-extension.zip .
 	@echo "✓ Created dist/region-to-share@solarpush.github.io-$(VERSION).shell-extension.zip"

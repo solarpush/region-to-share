@@ -14,20 +14,25 @@ PlasmoidItem {
     property double bytesWritten: 0
     property double currentFps: 0
     property bool virtualCamActive: false
+    property string outputFile: ""
     property var presetsList: []
 
     readonly property bool isActive: sessionState !== "idle" && sessionState !== "selecting"
-    readonly property bool isRecording: sessionState === "recording" || sessionState === "sharing+recording"
     readonly property bool isPaused: sessionState === "paused"
+    readonly property bool isRecording: sessionState === "recording"
+        || sessionState === "sharing+recording"
+        || (isPaused && outputFile !== "")
 
     switchWidth: Kirigami.Units.gridUnit * 12
     switchHeight: Kirigami.Units.gridUnit * 14
 
     Plasmoid.status: isActive ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     toolTipMainText: i18n("Region to Share")
-    toolTipSubText: isRecording
-        ? i18n("Recording live (%1)", formatDuration(elapsedSeconds))
-        : (isActive ? i18n("Sharing region (%1 FPS)", Math.round(currentFps)) : i18n("Click to share or record a screen region"))
+    toolTipSubText: isPaused
+        ? i18n("Paused (%1)", formatDuration(elapsedSeconds))
+        : (isRecording
+            ? i18n("Recording live (%1)", formatDuration(elapsedSeconds))
+            : (isActive ? i18n("Sharing region (%1 FPS)", Math.round(currentFps)) : i18n("Click to share or record a screen region")))
 
     // Async command bridge to Region to Share D-Bus service / CLI
     Plasma5Support.DataSource {
@@ -44,6 +49,7 @@ PlasmoidItem {
                     root.bytesWritten = snap.bytes_written || 0;
                     root.currentFps = snap.current_fps || 0;
                     root.virtualCamActive = !!snap.virtual_cam_active;
+                    root.outputFile = snap.output_file || "";
                     root.presetsList = snap.presets || [];
                 } catch (e) {
                     // Ignore transient partial output
@@ -59,8 +65,13 @@ PlasmoidItem {
         runner.connectSource(cmd);
     }
 
+    function shellQuote(val) {
+        return "'" + String(val).replace(/'/g, "'\\''") + "'";
+    }
+
     function callDbus(methodArgs) {
         execCmd("busctl --user call io.github.solarpush.RegionToShare /io/github/solarpush/RegionToShare io.github.solarpush.RegionToShare1 " + methodArgs);
+        quickRefreshTimer.restart();
     }
 
     function formatDuration(secs) {
@@ -74,6 +85,14 @@ PlasmoidItem {
         if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB";
         if (b >= 1024) return Math.round(b / 1024) + " KB";
         return b + " B";
+    }
+
+    Timer {
+        id: quickRefreshTimer
+        interval: 180
+        running: false
+        repeat: false
+        onTriggered: execCmd(statusCmd)
     }
 
     Timer {

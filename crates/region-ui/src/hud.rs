@@ -24,6 +24,7 @@ pub enum HudAction {
     ToggleMirrorVisible,
     ToggleTools,
     ToggleVirtualCam,
+    ToggleBorder,
     ToggleStats,
     Stop,
 }
@@ -36,6 +37,7 @@ pub struct HudState {
     pub mirror_visible: bool,
     pub mirror_keep_below: bool,
     pub virtual_cam_active: bool,
+    pub capture_border_active: bool,
     pub show_tools: bool,
     pub show_stats: bool,
     pub fps: f64,
@@ -49,7 +51,7 @@ pub struct HudState {
 /// Compute exact HUD viewport dimensions so controls NEVER clip in any state.
 pub fn hud_dimensions(state: &HudState) -> egui::Vec2 {
     let base_w: f32 = if state.is_recording { 536.0 } else { 436.0 };
-    let tools_min_w: f32 = if state.show_tools { 210.0 } else { 0.0 };
+    let tools_min_w: f32 = if state.show_tools { 290.0 } else { 0.0 };
     let width = base_w.max(tools_min_w);
 
     let mut height = 50.0;
@@ -380,6 +382,21 @@ fn render_hud_contents(
                 .clicked()
                 {
                     action = Some(HudAction::ToggleVirtualCam);
+                }
+
+                if !DisplayServer::detect().is_wayland()
+                    && tool_chip(
+                        ui,
+                        palette,
+                        Icon::Layers,
+                        &t!("hud.border"),
+                        state.capture_border_active,
+                        palette.accent_live,
+                    )
+                    .on_hover_text(t!("hud.border_tip"))
+                    .clicked()
+                {
+                    action = Some(HudAction::ToggleBorder);
                 }
 
                 if tool_chip(

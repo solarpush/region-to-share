@@ -1,8 +1,12 @@
-# Build Guide - Region to Share
+# Build Guide — Region to Share v3.0
 
-## Dependencies
+## Prerequisites
 
-### Debian/Ubuntu
+- **Rust toolchain**: `1.80` or newer (`cargo`, `rustc`)
+- **Clang / libclang**: required by `bindgen` for `pipewire-rs` / `libspa`
+- **FFmpeg** *(runtime)*: required for live video recording, looping pause-screen videos, and the `v4l2loopback` virtual camera bridge
+
+### Debian / Ubuntu (24.04+)
 
 ```bash
 sudo apt install -y \
@@ -12,7 +16,8 @@ sudo apt install -y \
   libwayland-dev libxkbcommon-dev \
   libpipewire-0.3-dev libspa-0.2-dev \
   libgl1-mesa-dev libegl1-mesa-dev \
-  libdbus-1-dev libfontconfig1-dev libfreetype6-dev
+  libdbus-1-dev libfontconfig1-dev libfreetype6-dev \
+  ffmpeg wl-clipboard xclip
 ```
 
 ### Fedora
@@ -25,7 +30,8 @@ sudo dnf install -y \
   wayland-devel libxkbcommon-devel \
   pipewire-devel \
   mesa-libGL-devel mesa-libEGL-devel \
-  dbus-devel fontconfig-devel freetype-devel
+  dbus-devel fontconfig-devel freetype-devel \
+  ffmpeg wl-clipboard xclip
 ```
 
 ### Arch Linux
@@ -37,162 +43,202 @@ sudo pacman -S --needed \
   wayland libxkbcommon \
   pipewire \
   mesa \
-  dbus fontconfig freetype2
+  dbus fontconfig freetype2 \
+  ffmpeg wl-clipboard xclip
 ```
 
-## Build
+---
 
-### Development build
+## Native Build & Run
 
 ```bash
-cargo build
+# Development build
+cargo build -p region-cli
+
+# Optimized release build (LTO + stripped)
+cargo build --release -p region-cli
+# or via Makefile:
+make build-native
 ```
 
-### Release build (optimized)
+### Running `region-to-share`
 
 ```bash
-cargo build --release
+# Launch the QuickHub GUI (or raise an already-running instance)
+./target/release/region-to-share
+
+# Run full system diagnostics (Wayland Portal, KDE stream_region, PipeWire, FFmpeg/VA-API)
+./target/release/region-to-share doctor
+
+# With debug or verbose logging
+./target/release/region-to-share --debug
+./target/release/region-to-share --verbose
+
+# Direct CLI workflows
+./target/release/region-to-share share
+./target/release/region-to-share share --native-portal
+./target/release/region-to-share share --virtual-cam
+./target/release/region-to-share record -o demo.mkv --fps 60 --hw auto --audio desktop
+./target/release/region-to-share snapshot --clipboard
 ```
 
-### Run
+---
+
+## Packaging
+
+### Flatpak
 
 ```bash
-# Development
-./target/debug/region-ui-egui
+# Install Flatpak SDK + Rust/LLVM extensions (org.freedesktop.Platform//25.08)
+make deps
 
-# Release
-./target/release/region-ui-egui
+# Regenerate vendored Cargo sources after Cargo.lock changes
+make cargo-sources
 
-# With debug logging
-./target/release/region-ui-egui --debug
+# Build & install local Flatpak
+make install
 
-# With verbose/trace logging
-./target/release/region-ui-egui --verbose
+# Run installed Flatpak
+make run
+
+# Validate AppStream metadata & lint Flathub deployment manifest
+make validate
+make lint
 ```
 
-## Snap Package
-
-### Build snap
+### Snap Package (`core24`)
 
 ```bash
-# Install snapcraft
 sudo snap install snapcraft --classic
-
-# Build
 snapcraft
-
-# Install locally
-sudo snap install --dangerous region-to-share_*.snap
+sudo snap install --dangerous region-to-share_3.0.0_amd64.snap
 ```
 
-## Configuration
+### KDE Plasma 6 Plasmoid & GNOME Shell Extension
 
-Settings are saved in:
+```bash
+# Build distributable archives into dist/
+make package-kde     # -> dist/org.kde.plasma.regiontoshare-3.0.0.plasmoid
+make package-gnome   # -> dist/region-to-share@solarpush.github.io-3.0.0.shell-extension.zip
 
+# Or install locally into ~/.local/share (along with D-Bus & systemd user units)
+./target/release/region-to-share integrate install-kde
+./target/release/region-to-share integrate install-gnome
+./target/release/region-to-share integrate status
 ```
-~/.config/region-to-share/settings.json
-```
 
-### Available settings
+---
 
-| Setting                    | Description                       | Default |
-| -------------------------- | --------------------------------- | ------- |
-| `frame_rate`               | Capture FPS (15-120)              | 60      |
-| `capture_mode`             | Capture mode (auto, x11, wayland) | auto    |
-| `show_performance`         | Show performance overlay          | false   |
-| `window_opacity`           | Window opacity (0.3-1.0)          | 1.0     |
-| `auto_send_to_background`  | Auto lower window after selection | false   |
-| `remember_last_region`     | Remember last selected region     | false   |
-| `auto_use_specific_region` | Auto-start with last region       | false   |
-| `global_shortcut`          | Global keyboard shortcut          | ""      |
+## Configuration (`settings.json`)
 
-### Example configuration
+Settings are stored atomically in `~/.config/region-to-share/settings.json` (`schema_version: 3`). Legacy v2 configuration files are migrated automatically on first launch.
 
 ```json
 {
-  "frame_rate": 60,
-  "capture_mode": "auto",
-  "show_performance": false,
-  "window_opacity": 1.0,
-  "auto_send_to_background": false,
-  "remember_last_region": true,
-  "auto_use_specific_region": false,
-  "last_region": {
-    "x": 100,
-    "y": 100,
-    "width": 800,
-    "height": 600
+  "schema_version": 3,
+  "capture": {
+    "backend": "auto",
+    "frame_rate": 60,
+    "show_cursor": true,
+    "remember_region": true,
+    "last_region": { "x": 200, "y": 140, "width": 1280, "height": 720 },
+    "auto_use_last_region": false
   },
-  "global_shortcut": ""
+  "portal": {
+    "restore_token": null,
+    "selection_strategy": "auto",
+    "prefer_dmabuf": true,
+    "enable_virtual_camera": false
+  },
+  "recording": {
+    "output_dir": "",
+    "filename_template": "region-%Y%m%d-%H%M%S",
+    "container": "mkv",
+    "codec": "auto",
+    "hw_accel": "auto",
+    "quality_crf": 20,
+    "audio_mode": "none",
+    "remux_mp4_faststart": true
+  },
+  "display": {
+    "opacity": 1.0,
+    "auto_background": false,
+    "show_decorations": false,
+    "always_on_top": false,
+    "hud_mode": "detached_pill",
+    "show_capture_border": true,
+    "window_title": "Region to Share",
+    "pause_mode": "message",
+    "pause_message": "",
+    "pause_video_path": ""
+  },
+  "performance": {
+    "enable_profiling": false,
+    "show_performance_overlay": false,
+    "max_cpu_usage": 50,
+    "enable_gpu_acceleration": true,
+    "adaptive_quality": true
+  },
+  "ui": {
+    "theme": "auto",
+    "language": "",
+    "scale_factor": 1.0,
+    "show_selection_grid": true,
+    "show_magnifier": true,
+    "grid_size": 16,
+    "default_aspect_ratio": "free"
+  },
+  "presets": []
 }
 ```
 
-## Usage
+---
 
-1. **Launch the application**
+## Workspace Structure
 
-2. **Click "Select a region"**
-   - The window goes fullscreen with a screenshot overlay
-   - Click and drag to select an area
-   - Release or press Enter to confirm
-   - Press Escape to cancel
-
-3. **Automatic streaming**
-   - The window resizes to match the selected region
-   - Streaming starts automatically
-   - Share this window in Google Meet, Discord, OBS, etc.
-
-4. **Settings**
-   - Click the ⚙️ button to access options
-   - Adjust frame rate, opacity, etc.
-   - Click "Save" to persist changes
-
-## Project Structure
-
-```
+```text
 region-to-share/
-├── Cargo.toml            # Workspace configuration
+├── Cargo.toml                                # Rust workspace (v3.0.0, 10 crates)
+├── Makefile                                  # Native, Flatpak, KDE & GNOME packaging tasks
+├── io.github.solarpush.RegionToShare.yml     # Flathub deployment manifest
+├── io.github.solarpush.RegionToShare.local.yml
+├── snapcraft.yaml                            # Snap package definition (core24)
 ├── crates/
-│   ├── region-core/      # Core types: Rectangle, Frame, PixelFormat
-│   ├── region-capture/   # Capture abstraction + X11 backend (XShm)
-│   ├── region-portal/    # Wayland backend: Portal + PipeWire + DmaBuf
-│   ├── region-config/    # Configuration management
-│   └── region-ui-egui/   # GUI application (egui)
-├── snapcraft.yaml        # Snap package definition
-└── target/               # Build output
+│   ├── region-core/        # Domain types, AspectRatio, AppConfig v3, SharedBufferPool
+│   ├── region-config/      # Atomic XDG persistence, v2->v3 migration, restore_token
+│   ├── region-platform/    # OS detection, KWin/X11 window control, PNG/clipboard, installers
+│   ├── region-capture/     # CaptureBackend trait, FrameHub fan-out, X11 XShm, Phase 6 stubs
+│   ├── region-portal/      # Wayland ScreenCast v6, KDE direct mode, PipeWire crop & Virtual Cam
+│   ├── region-overlay/     # SelectionEditor (8 handles/ratios), Layer-Shell probe, X11 border
+│   ├── region-recorder/    # Crash-safe live FFmpeg sidecar (MKV/fMP4/WebM/GIF/RTMP + VA-API/NVENC)
+│   ├── region-ipc/         # Session D-Bus service (io.github.solarpush.RegionToShare) + Unix socket
+│   ├── region-ui/          # QuickHub, Spotlight Selector, Pure Mirror + Detached HUD + Pause Screen
+│   └── region-cli/         # Unified `region-to-share` binary (GUI + CLI + D-Bus daemon + doctor)
+└── integrations/
+    ├── kde-plasmoid/       # KDE Plasma 6 Applet (`org.kde.plasma.regiontoshare`)
+    ├── gnome-extension/    # GNOME Shell 46-50+ Quick Settings & Top Bar Extension
+    ├── dbus/               # Session D-Bus activation service template
+    └── systemd/            # User systemd service template
 ```
 
-## Development
+---
 
-### Adding features
-
-1. Edit the relevant crate in `crates/`
-2. Rebuild: `cargo build --release`
-3. Test: `./target/release/region-ui-egui --debug`
-
-### Running tests
+## Testing & Linting
 
 ```bash
 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
 ```
 
-### Code formatting
+## Display Server Support Matrix
 
-```bash
-cargo fmt --all
-```
-
-### Linting
-
-```bash
-cargo clippy --workspace
-```
-
-## Display Server Support
-
-| Feature            | X11              | Wayland                    |
-| ------------------ | ---------------- | -------------------------- |
-| Screen capture     | XShm (zero-copy) | Portal + PipeWire + DmaBuf |
-| Cursor capture     | XFixes           | Embedded in stream         |
-| Window management  | Native           | Portal-based               |
-| Send to background | Window lowering  | Minimize                   |
+| Capability | Wayland | X11 |
+| --- | --- | --- |
+| Screen capture | XDG ScreenCast Portal + PipeWire (`restore_token` + KDE `stream_region`) | Zero-copy `XShm` (`x11rb`) |
+| Cursor capture | Portal embedded / metadata cursor | `XFixes` compositing |
+| Background sharing | Window minimize (PipeWire keeps streaming minimized window) | `StackMode::BELOW` (keeps XComposite pixmap mapped 1:1) |
+| Pause / BRB screen | Branded message card or looping FFmpeg video (portal stays open) | Branded message card or looping FFmpeg video |
+| Click-through border | Omitted to prevent monitor-stream self-capture | 4-bar `XShape` click-through frame |
+| Virtual camera | PipeWire `Video/Source` + optional `v4l2loopback` bridge | PipeWire `Video/Source` + optional `v4l2loopback` bridge |
+| Live recording | Crash-safe FFmpeg pipe (VA-API / NVENC / CPU + CFR static pacing) | Crash-safe FFmpeg pipe (VA-API / NVENC / CPU + CFR static pacing) |

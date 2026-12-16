@@ -32,12 +32,10 @@ impl OverlayCapabilities {
         } else {
             false
         };
-        let supports_clickthrough_border = match display_server {
-            DisplayServer::X11 => true,
-            DisplayServer::Wayland => wlr_layer_shell_available,
-            DisplayServer::MacOsQuartz | DisplayServer::WindowsDwm => true,
-            DisplayServer::Unknown => false,
-        };
+        // On Wayland, full-monitor ScreenCast streams would self-capture a layer-shell border,
+        // so live click-through borders are rendered natively on X11 (via empty XShape input region)
+        // and deferred to the compositor / detached HUD on Wayland.
+        let supports_clickthrough_border = matches!(display_server, DisplayServer::X11);
 
         Self {
             display_server,

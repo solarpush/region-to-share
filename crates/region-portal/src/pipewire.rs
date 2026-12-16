@@ -459,7 +459,7 @@ mod pw_impl {
             ptr: mainloop.as_raw_ptr(),
         });
 
-        let context = pw::context::ContextBox::new(&mainloop.loop_(), None)?;
+        let context = pw::context::ContextBox::new(mainloop.loop_(), None)?;
         let core = if pipewire_fd >= 0 {
             debug!("PipeWire: connecting via portal fd {}", pipewire_fd);
             let owned_fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(pipewire_fd) };
@@ -569,7 +569,8 @@ mod pw_impl {
 
                 // Read and crop directly inside the mapped PipeWire slice without
                 // ever copying the uncropped 4K/5K frame!
-                let cropped: Option<(Vec<u8>, u32, u32, u32, u32, Option<Rectangle>)> =
+                type CroppedFrameBuf = (Vec<u8>, u32, u32, u32, u32, Option<Rectangle>);
+                let cropped: Option<CroppedFrameBuf> =
                     if let Some(data) = data_ref.data() {
                         let actual = data_size.min(data.len().saturating_sub(offset));
                         if actual == 0 {
