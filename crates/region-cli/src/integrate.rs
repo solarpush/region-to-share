@@ -17,6 +17,30 @@ fn run_result(res: Result<String, String>) -> i32 {
 }
 
 pub fn print_status() -> i32 {
+    let pkg = region_platform::PackageFormat::detect();
+    if pkg != region_platform::PackageFormat::Native {
+        println!("Package Format: {pkg:?}");
+        match pkg {
+            region_platform::PackageFormat::Flatpak => {
+                println!(
+                    "Host KDE/GNOME extensions cannot be inspected or installed from inside the Flatpak sandbox.\n\
+                     Follow the Flatpak host setup guide: {}",
+                    region_platform::integrate::DOCS_FLATPAK_INTEGRATIONS_URL
+                );
+            }
+            region_platform::PackageFormat::Snap => {
+                println!(
+                    "KDE Plasma & GNOME Shell panel extensions are not supported with the strict Snap package \
+                     (AppArmor blocks session D-Bus service ownership).\n\
+                     See details & Flatpak/Native alternatives: {}",
+                    region_platform::integrate::DOCS_SNAP_LIMITATIONS_URL
+                );
+            }
+            region_platform::PackageFormat::Native => {}
+        }
+        return 0;
+    }
+
     let st = region_platform::integrate::integration_status();
     println!(
         "KDE Plasma 6 Plasmoid ({}): {}",

@@ -177,13 +177,96 @@ impl PackageFormat {
             Self::Snap | Self::Native => "region-to-share",
         }
     }
+
+    pub fn supports_direct_extension_install(self) -> bool {
+        matches!(self, Self::Native)
+    }
+
+    pub fn supports_dbus_panel_extensions(self) -> bool {
+        matches!(self, Self::Native | Self::Flatpak)
+    }
+}
+
+/// Return the effective runtime application version (prefers `SNAP_VERSION` inside Snap, otherwise `CARGO_PKG_VERSION`).
+pub fn app_version() -> String {
+    if let Ok(snap_ver) = std::env::var("SNAP_VERSION") {
+        let trimmed = snap_ver.trim().trim_start_matches('v');
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Open an external HTTPS URL in the user's default browser (works on Native, Flatpak & Snap via XDG OpenURI portal).
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::process::Stdio;
+        if std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        if std::process::Command::new("gio")
+            .args(["open", url])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        Err(format!("Failed to launch browser for {url}"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open {url}: {e}"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open {url}: {e}"))
+    }
 }
 
 /// Standard directories used by the application.
 pub struct AppPaths;
 
 impl AppPaths {
+    fn snap_real_media_dir(candidates: &[&str], fallback: &str) -> Option<PathBuf> {
+        let real_home = std::env::var("SNAP_REAL_HOME").ok().map(PathBuf::from)?;
+        if !real_home.is_dir() {
+            return None;
+        }
+        for name in candidates {
+            let candidate = real_home.join(name);
+            if candidate.is_dir() {
+                return Some(candidate.join("RegionToShare"));
+            }
+        }
+        Some(real_home.join(fallback).join("RegionToShare"))
+    }
+
     pub fn videos_dir() -> PathBuf {
+        if let Some(snap_dir) =
+            Self::snap_real_media_dir(&["Vidéos", "Videos", "Vídeos", "Video"], "Videos")
+        {
+            return snap_dir;
+        }
         dirs::video_dir()
             .or_else(|| dirs::home_dir().map(|h| h.join("Videos")))
             .unwrap_or_else(|| PathBuf::from("."))
@@ -191,6 +274,11 @@ impl AppPaths {
     }
 
     pub fn pictures_dir() -> PathBuf {
+        if let Some(snap_dir) =
+            Self::snap_real_media_dir(&["Images", "Pictures", "Imágenes", "Bilder"], "Pictures")
+        {
+            return snap_dir;
+        }
         dirs::picture_dir()
             .or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
             .unwrap_or_else(|| PathBuf::from("."))

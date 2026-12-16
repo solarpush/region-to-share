@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Region to Share — Screen Region Sharing, Live Recording & Virtual Camera for Linux</title>
+  <meta
+    name="description"
+    content="Share, record live, or stream any region of your Linux screen (Wayland & X11) with KDE Plasma 6 Plasmoid, GNOME Shell Extension, and PipeWire Virtual Camera."
+  />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="#" class="brand">
+        <img src="assets/logo.svg" alt="Region to Share" />
+        <span>Region to Share</span>
+        <span class="version-pill">v3.0.0</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#features" data-i18n="nav_features">Features</a>
+        <a href="#comparison" data-i18n="nav_compare">Comparison</a>
+        <a href="#install" data-i18n="nav_install">Install App</a>
+        <a href="#integrations" data-i18n="nav_integrations">KDE &amp; GNOME Extensions</a>
+      </nav>
+
+      <div class="nav-controls">
+        <button id="lang-toggle" class="chip-btn" type="button">EN · Passer en FR</button>
+        <button id="theme-toggle" class="chip-btn" type="button">☀ Light</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <main>
+    <div class="hero">
+      <div class="container">
+        <img src="assets/logo.svg" alt="Region to Share logo" class="hero-logo" />
+        <div>
+          <span class="hero-eyebrow" data-i18n="hero_eyebrow">Native Rust · Wayland &amp; X11 · PipeWire</span>
+        </div>
+        <h1 data-i18n="hero_title">Share, record live, or stream any region of your screen</h1>
+        <p class="lead" data-i18n="hero_lead">
+          Built for ultrawide (21:9, 32:9) and multi-monitor Linux desktops: 100% pure-pixel mirror window, detached floating Mini-HUD, crash-safe live recording, PipeWire virtual webcam, and native KDE Plasma 6 &amp; GNOME Shell panel applets.
+        </p>
+        <div class="hero-actions">
+          <a href="#install" class="btn btn-primary" data-i18n="hero_cta_install">Install Region to Share</a>
+          <a href="#integrations" class="btn btn-secondary" data-i18n="hero_cta_extensions">KDE &amp; GNOME Panel Setup</a>
+          <a href="https://github.com/solarpush/region-to-share/releases" target="_blank" rel="noopener" class="btn btn-secondary" data-i18n="hero_cta_github">GitHub Releases</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag" data-i18n="feat_tag">What's inside v3.0</span>
+          <h2 data-i18n="feat_title">Designed for clean calls &amp; frictionless recording</h2>
+          <p data-i18n="feat_sub">Zero overlaid buttons inside your shared stream, zero repeated Wayland permission prompts.</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">▣</div>
+            <h3 data-i18n="f1_title">Pure Mirror + Detached Mini-HUD</h3>
+            <p data-i18n="f1_desc">Share a crisp borderless window in Meet, Teams, Discord, Zoom or OBS while keeping controls in a separate floating pill or your desktop top bar.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon live">⚡</div>
+            <h3 data-i18n="f2_title">Wayland Portal v6 &amp; KDE Direct Mode</h3>
+            <p data-i18n="f2_desc">Persists XDG ScreenCast restore_token across restarts and supports KWin stream_region direct region streaming on KDE Plasma 6.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon record">●</div>
+            <h3 data-i18n="f3_title">Crash-Safe Live Recording</h3>
+            <p data-i18n="f3_desc">Stream directly to MKV, Fragmented MP4, WebM, GIF, or RTMP/SRT with automatic VA-API / NVENC / CPU hardware encoding and desktop/mic audio.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon purple">◉</div>
+            <h3 data-i18n="f4_title">PipeWire Virtual Camera</h3>
+            <p data-i18n="f4_desc">Expose your selected region as a native PipeWire Video/Source webcam (with optional v4l2loopback bridge for zero-flag Chrome/Meet).</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon warn">⏸</div>
+            <h3 data-i18n="f5_title">Branded Pause / BRB Screen</h3>
+            <p data-i18n="f5_desc">Freeze and hide your desktop feed on the fly with a custom message card or looping video without closing your Wayland Portal session.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon live">⌘</div>
+            <h3 data-i18n="f6_title">KDE Plasma 6 &amp; GNOME Shell Applets</h3>
+            <p data-i18n="f6_desc">Control live sessions, toggle recording, pause, or trigger saved region presets in 1 click over session D-Bus.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Package Comparison Matrix -->
+    <section id="comparison">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag" data-i18n="cmp_tag">Choose the right package</span>
+          <h2 data-i18n="cmp_title">Package Format Comparison</h2>
+          <p data-i18n="cmp_sub">Region to Share is distributed as a Native Binary, a Flatpak, and a Snap. Depending on sandboxing rules, desktop panel extensions behave differently:</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="cmp_col_feature">Capability</th>
+                <th data-i18n="cmp_col_native">Native Binary (by distro)</th>
+                <th data-i18n="cmp_col_flatpak">Flatpak (Flathub soon · Releases)</th>
+                <th data-i18n="cmp_col_snap">Snap (Strict core24)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="cmp_r1">Wayland ScreenCast Portal &amp; X11 XShm capture</td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp_r2">Detached Floating Mini-HUD &amp; Branded Pause Screen</td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp_r3">Live Recording (MKV / fMP4 / WebM / GIF / RTMP) + VA-API</td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+                <td><span class="badge badge-ok">✓ Full</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="cmp_r4">PipeWire Virtual Camera</td>
+                <td><span class="badge badge-ok" data-i18n="cmp_r4_native">Full (+ host v4l2loopback bridge)</span></td>
+                <td><span class="badge badge-ok" data-i18n="cmp_r4_sandbox">PipeWire Video/Source</span></td>
+                <td><span class="badge badge-ok" data-i18n="cmp_r4_sandbox">PipeWire Video/Source</span></td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r5">KDE Plasma 6 Plasmoid &amp; GNOME Shell Extension</strong></td>
+                <td>
+                  <a href="#native-extensions" data-jump-ext="native-extensions">
+                    <span class="badge badge-ok" data-i18n="cmp_r5_native">1-click install directly from the app</span>
+                  </a>
+                </td>
+                <td>
+                  <a href="#flatpak-extensions" data-jump-ext="flatpak-extensions">
+                    <span class="badge badge-info" data-i18n="cmp_r5_flatpak">Supported (install extension on host + D-Bus bridge)</span>
+                  </a>
+                </td>
+                <td>
+                  <a href="#snap-limitations" data-jump-ext="snap-limitations">
+                    <span class="badge badge-warn" data-i18n="cmp_r5_snap">Not supported (strict AppArmor blocks session D-Bus name)</span>
+                  </a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 1: Install the App -->
+    <section id="install">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag" data-i18n="ins_tag">Step 1 — Application</span>
+          <h2 data-i18n="ins_title">Install Region to Share</h2>
+          <p data-i18n="ins_sub">Pick the installation method that best fits your Linux distribution and workflow.</p>
+        </div>
+
+        <div class="tabs-bar">
+          <button class="tab-btn active" type="button" data-tab-group="install" data-tab-target="install-native" data-i18n="ins_tab_native">
+            Native Binary (By Distribution)
+          </button>
+          <button class="tab-btn" type="button" data-tab-group="install" data-tab-target="install-flatpak" data-i18n="ins_tab_flatpak">
+            Flatpak (Flathub Soon · Releases)
+          </button>
+          <button class="tab-btn" type="button" data-tab-group="install" data-tab-target="install-snap" data-i18n="ins_tab_snap">
+            Snap Store
+          </button>
+        </div>
+
+        <!-- Install Tab: Native Binary (with per-distro sub-tabs) -->
+        <div id="install-native" class="tab-panel active" data-panel-group="install">
+          <span class="badge badge-ok" data-i18n="ins_nat_badge">Zero Sandbox · 1-Click Panel Extensions</span>
+          <h3 style="margin-top: 10px" data-i18n="ins_nat_title">Native Installation — Choose Your Distribution</h3>
+          <p style="color: var(--text-secondary)" data-i18n="ins_nat_desc">
+            The native strategy depends on your distribution's glibc version, codec packaging, and filesystem layout (mutable vs immutable OSTree):
+          </p>
+
+          <!-- Sub-tabs per Linux Distribution -->
+          <div class="tabs-bar" style="margin-top: 16px">
+            <button class="tab-btn active" type="button" data-tab-group="distro" data-tab-target="distro-fedora">
+              Fedora (40–44+)
+            </button>
+            <button class="tab-btn" type="button" data-tab-group="distro" data-tab-target="distro-ubuntu">
+              Ubuntu 24.04+ / Debian 13+
+            </button>
+            <button class="tab-btn" type="button" data-tab-group="distro" data-tab-target="distro-arch">
+              Arch / CachyOS / Manjaro
+            </button>
+            <button class="tab-btn" type="button" data-tab-group="distro" data-tab-target="distro-opensuse">
+              openSUSE
+            </button>
+            <button class="tab-btn warn" type="button" data-tab-group="distro" data-tab-target="distro-source" data-i18n="distro_tab_older">
+              Ubuntu 22.04 / Debian 12 / Immutable
+            </button>
+          </div>
+
+          <!-- Distro 1: Fedora -->
+          <div id="distro-fedora" class="tab-panel active" data-panel-group="distro" style="box-shadow: none; background: var(--bg-elevated)">
+            <h4 style="margin-top: 0" data-i18n="distro_fed_title">Fedora Workstation &amp; KDE Plasma (40–44+) — Precompiled Release Binary</h4>
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_fed_desc">
+              Fedora 40+ ships glibc ≥ 2.39 and PipeWire 1.x, so the precompiled GitHub Release binary runs natively. Install runtime dependencies first:
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — 1. Fedora runtime dependencies</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>sudo dnf install -y pipewire-libs dbus-libs xdg-desktop-portal \
+  libX11 libXext libXrandr libXfixes libXcursor libXi libxcb \
+  mesa-libEGL mesa-libGL mesa-libgbm wayland-libs libxkbcommon \
+  fontconfig freetype ffmpeg-free wl-clipboard xclip</code></pre>
+            </div>
+            <p style="font-size: 0.88rem; color: var(--text-secondary)" data-i18n="distro_fed_rpmfusion">
+              Tip (AMD/Intel H.264 &amp; HEVC VA-API): stock Fedora ships AV1/VP9 VA-API; if RPM Fusion is enabled, swap ffmpeg-free for ffmpeg --allowerasing and install mesa-va-drivers-freeworld to unlock hardware h264_vaapi.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — 2. Install Region to Share binary &amp; desktop files</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-linux-x86_64.tar.gz
+tar -xzf region-to-share-3.0.0-linux-x86_64.tar.gz
+cd region-to-share-3.0.0-linux-x86_64
+
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/region-to-share
+install -m755 region-to-share ~/.local/bin/region-to-share
+cp -r integrations ~/.local/share/region-to-share/
+cp io.github.solarpush.RegionToShare.desktop ~/.local/share/applications/
+cp images/region-to-share.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg
+
+region-to-share doctor</code></pre>
+            </div>
+          </div>
+
+          <!-- Distro 2: Ubuntu 24.04+ / Debian 13+ -->
+          <div id="distro-ubuntu" class="tab-panel" data-panel-group="distro" style="box-shadow: none; background: var(--bg-elevated)">
+            <h4 style="margin-top: 0" data-i18n="distro_ubu_title">Ubuntu 24.04+ / Linux Mint 22+ / Pop!_OS 24.04 / Debian 13+ (Trixie)</h4>
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_ubu_desc">
+              Matches the exact Ubuntu 24.04 (glibc 2.39) CI build environment — install runtime libraries via apt and unpack the release tarball:
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — Ubuntu 24.04+ / Debian 13+</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>sudo apt update && sudo apt install -y \
+  libpipewire-0.3-0 libspa-0.2-modules libdbus-1-3 xdg-desktop-portal \
+  libx11-6 libxext6 libxrandr2 libxfixes3 libxcursor1 libxi6 libxcb-shape0 \
+  libegl1 libgl1 libgbm1 libwayland-client0 libxkbcommon0 \
+  libfontconfig1 libfreetype6 mesa-va-drivers intel-media-va-driver \
+  ffmpeg wl-clipboard xclip
+
+curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-linux-x86_64.tar.gz
+tar -xzf region-to-share-3.0.0-linux-x86_64.tar.gz
+cd region-to-share-3.0.0-linux-x86_64
+
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/region-to-share
+install -m755 region-to-share ~/.local/bin/region-to-share
+cp -r integrations ~/.local/share/region-to-share/
+cp io.github.solarpush.RegionToShare.desktop ~/.local/share/applications/
+cp images/region-to-share.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg</code></pre>
+            </div>
+          </div>
+
+          <!-- Distro 3: Arch Linux -->
+          <div id="distro-arch" class="tab-panel" data-panel-group="distro" style="box-shadow: none; background: var(--bg-elevated)">
+            <h4 style="margin-top: 0" data-i18n="distro_arch_title">Arch Linux / CachyOS / EndeavourOS / Manjaro</h4>
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_arch_desc">
+              On rolling-release Arch systems, install PipeWire, FFmpeg, and your GPU's VA-API driver (libva-mesa-driver for AMD, intel-media-driver for Intel), then install the release tarball (or build natively with cargo):
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — Arch Linux</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>sudo pacman -S --needed \
+  pipewire libspa dbus xdg-desktop-portal \
+  libx11 libxext libxrandr libxfixes libxcursor libxi libxcb \
+  mesa libva-mesa-driver intel-media-driver libxkbcommon wayland \
+  fontconfig freetype2 ffmpeg wl-clipboard xclip
+
+curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-linux-x86_64.tar.gz
+tar -xzf region-to-share-3.0.0-linux-x86_64.tar.gz
+cd region-to-share-3.0.0-linux-x86_64
+
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/region-to-share
+install -m755 region-to-share ~/.local/bin/region-to-share
+cp -r integrations ~/.local/share/region-to-share/
+cp io.github.solarpush.RegionToShare.desktop ~/.local/share/applications/
+cp images/region-to-share.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg</code></pre>
+            </div>
+          </div>
+
+          <!-- Distro 4: openSUSE -->
+          <div id="distro-opensuse" class="tab-panel" data-panel-group="distro" style="box-shadow: none; background: var(--bg-elevated)">
+            <h4 style="margin-top: 0" data-i18n="distro_suse_title">openSUSE Tumbleweed &amp; Leap</h4>
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_suse_desc">
+              On openSUSE Tumbleweed (glibc ≥ 2.39), use the precompiled binary directly after installing runtime packages via zypper (on openSUSE Leap 15.x with older glibc, use the Flatpak bundle or build from source):
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — openSUSE Tumbleweed</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>sudo zypper install -y \
+  libpipewire-0_3-0 xdg-desktop-portal Mesa-libGL1 Mesa-libEGL1 Mesa-libva \
+  ffmpeg wl-clipboard xclip
+
+curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-linux-x86_64.tar.gz
+tar -xzf region-to-share-3.0.0-linux-x86_64.tar.gz
+cd region-to-share-3.0.0-linux-x86_64
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps ~/.local/share/region-to-share
+install -m755 region-to-share ~/.local/bin/region-to-share
+cp -r integrations ~/.local/share/region-to-share/
+cp io.github.solarpush.RegionToShare.desktop ~/.local/share/applications/
+cp images/region-to-share.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg</code></pre>
+            </div>
+          </div>
+
+          <!-- Distro 5: Older glibc (Ubuntu 22.04 / Debian 12) & Immutable Distros -->
+          <div id="distro-source" class="tab-panel" data-panel-group="distro" style="box-shadow: none; background: var(--bg-elevated)">
+            <h4 style="margin-top: 0" data-i18n="distro_old_title">Different Strategy — Ubuntu 22.04 / Debian 12 (Older glibc) &amp; Immutable Distros</h4>
+            <div class="callout callout-warn" style="margin-top: 8px">
+              <strong data-i18n="distro_old_why_title">Why doesn't the precompiled tarball work everywhere?</strong>
+              <span data-i18n="distro_old_why_body">The GitHub Release binary is compiled against Ubuntu 24.04 (glibc 2.39). On Ubuntu 22.04 (glibc 2.35) or Debian 12 Bookworm (glibc 2.36), running it directly fails with GLIBC_2.38/2.39 not found. On immutable OSTree desktops (Fedora Silverblue / Kinoite / Bazzite / SteamOS), /usr is read-only.</span>
+            </div>
+
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_old_opt1">
+              <strong>Strategy A (Silverblue / Kinoite / Bazzite / SteamOS / Any LTS)</strong> — Install the self-contained <strong>Flatpak</strong> bundle (ships its own Freedesktop 25.08 runtime, independent of host glibc).
+            </p>
+            <p style="font-size: 0.92rem; color: var(--text-secondary)" data-i18n="distro_old_opt2">
+              <strong>Strategy B (Ubuntu 22.04 / Debian 12 native binary)</strong> — Compile from source against your system's glibc using rustup:
+            </p>
+
+            <div class="code-block">
+              <div class="code-header">
+                <span>bash — Compile natively from source (Debian 12 / Ubuntu 22.04+)</span>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+              <pre><code>sudo apt update && sudo apt install -y \
+  build-essential curl pkg-config libclang-dev clang \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxinerama-dev \
+  libwayland-dev libxkbcommon-dev libpipewire-0.3-dev libspa-0.2-dev \
+  libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libfontconfig1-dev libfreetype6-dev \
+  ffmpeg wl-clipboard xclip
+
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+source "$HOME/.cargo/env"
+
+git clone https://github.com/solarpush/region-to-share.git
+cd region-to-share
+cargo build --release --locked -p region-cli
+install -Dm755 target/release/region-to-share ~/.local/bin/region-to-share</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Install Tab: Flatpak (Coming Soon on Flathub + Manual Install from Releases) -->
+        <div id="install-flatpak" class="tab-panel" data-panel-group="install">
+          <span class="badge badge-warn" data-i18n="ins_fp_badge">Coming Soon on Flathub · Manual Bundle in GitHub Releases</span>
+          <h3 style="margin-top: 10px" data-i18n="ins_fp_title">Install via Flatpak (Coming soon on Flathub)</h3>
+          <p style="color: var(--text-secondary)" data-i18n="ins_fp_desc">
+            Flathub publication is coming soon. Today, you can install the signed single-file .flatpak bundle directly from GitHub Releases on any distro (Fedora, Ubuntu, Debian 12, Arch, Silverblue, Kinoite, Bazzite, SteamOS):
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>bash — Install .flatpak manually from GitHub Releases</span>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+            <pre><code># 1. Ensure Flathub remote is enabled (provides org.freedesktop.Platform//25.08 runtime)
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+
+# 2. Download &amp; install the Region to Share .flatpak bundle from Releases
+curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-x86_64.flatpak
+flatpak install --user -y region-to-share-3.0.0-x86_64.flatpak
+
+# 3. Launch
+flatpak run io.github.solarpush.RegionToShare</code></pre>
+          </div>
+
+          <div class="callout callout-info">
+            <strong data-i18n="ins_fp_note_title">Using KDE Plasma 6 or GNOME Shell panel extensions with Flatpak?</strong>
+            <span data-i18n="ins_fp_note_body">Because Flatpak isolates ~/.local/share, the panel applet itself must be installed on the host. See the Flatpak Extension Setup section right below.</span>
+            <div style="margin-top: 8px">
+              <a href="#flatpak-extensions" data-jump-ext="flatpak-extensions">→ KDE &amp; GNOME Setup for Flatpak</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Install Tab: Snap -->
+        <div id="install-snap" class="tab-panel" data-panel-group="install">
+          <span class="badge badge-warn" data-i18n="ins_snap_badge">Ubuntu &amp; snapd Distros · Strict Confinement</span>
+          <h3 style="margin-top: 10px" data-i18n="ins_snap_title">Install from the Snap Store</h3>
+          <p style="color: var(--text-secondary)" data-i18n="ins_snap_desc">
+            Bundles FFmpeg, Mesa/Intel VA-API drivers, and PipeWire client modules inside a strictly confined core24 image.
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>bash</span>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+            <pre><code>sudo snap install region-to-share
+region-to-share</code></pre>
+          </div>
+
+          <div class="callout callout-warn">
+            <strong data-i18n="ins_snap_warn_title">Important — KDE &amp; GNOME Panel Extensions Limitation</strong>
+            <span data-i18n="ins_snap_warn_body">Strict Snap confinement blocks owning the io.github.solarpush.RegionToShare D-Bus service on the host session bus. The QuickHub GUI and detached floating Mini-HUD work out of the box, but if you want the KDE Plasma 6 or GNOME Shell panel applet, install the Native Binary or Flatpak instead.</span>
+            <div style="margin-top: 8px">
+              <a href="#snap-limitations" data-jump-ext="snap-limitations">→ Details &amp; Switching to Flatpak / Native</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: KDE Plasma 6 & GNOME Shell Extensions by Package Format -->
+    <section id="integrations">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag" data-i18n="ext_tag">Step 2 — Desktop Panel Applets</span>
+          <h2 data-i18n="ext_title">KDE Plasma 6 Plasmoid &amp; GNOME Shell Extension</h2>
+          <p data-i18n="ext_sub">Select how you installed Region to Share to follow the exact setup flow for your environment:</p>
+        </div>
+
+        <div class="tabs-bar">
+          <button class="tab-btn active" type="button" data-tab-group="extensions" data-tab-target="native-extensions" data-i18n="ext_tab_native">
+            From Native Binary
+          </button>
+          <button class="tab-btn" type="button" data-tab-group="extensions" data-tab-target="flatpak-extensions" data-i18n="ext_tab_flatpak">
+            From Flatpak
+          </button>
+          <button class="tab-btn warn" type="button" data-tab-group="extensions" data-tab-target="snap-limitations" data-i18n="ext_tab_snap">
+            From Snap (Limitation)
+          </button>
+        </div>
+
+        <!-- Extension Panel 1: Native Binary -->
+        <div id="native-extensions" class="tab-panel active" data-panel-group="extensions">
+          <h3 data-i18n="ext_nat_title">1-Click Setup from the Native Binary</h3>
+          <p style="color: var(--text-secondary)" data-i18n="ext_nat_desc">
+            When running the native binary, Region to Share has direct access to your user session (~/.local/share, kpackagetool6, gnome-extensions, and systemd --user). You can either click Install inside the app (Settings → KDE &amp; GNOME) or run:
+          </p>
+
+          <div class="split-2">
+            <div>
+              <h4 style="margin-bottom: 6px" data-i18n="ext_nat_kde_h">KDE Plasma 6 Plasmoid</h4>
+              <div class="code-block">
+                <div class="code-header">
+                  <span>bash — KDE Plasma 6</span>
+                  <button class="copy-btn" type="button">Copy</button>
+                </div>
+                <pre><code>region-to-share integrate install-kde
+region-to-share integrate status</code></pre>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary)" data-i18n="ext_nat_kde_hint">
+                Then right-click your KDE panel → Add or Manage Widgets → add 'Region to Share'.
+              </p>
+            </div>
+
+            <div>
+              <h4 style="margin-bottom: 6px" data-i18n="ext_nat_gnome_h">GNOME Shell Extension (46–50+)</h4>
+              <div class="code-block">
+                <div class="code-header">
+                  <span>bash — GNOME Shell</span>
+                  <button class="copy-btn" type="button">Copy</button>
+                </div>
+                <pre><code>region-to-share integrate install-gnome
+region-to-share integrate status</code></pre>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary)" data-i18n="ext_nat_gnome_hint">
+                On GNOME Wayland, log out/in once if GNOME Shell hasn't loaded the newly copied extension yet, then enable it in the Extensions app.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Extension Panel 2: Flatpak -->
+        <div id="flatpak-extensions" class="tab-panel" data-panel-group="extensions">
+          <div class="callout callout-info" style="margin-top: 0">
+            <strong data-i18n="ext_fp_callout_title">Why didn't the Flatpak app install the extension directly?</strong>
+            <span data-i18n="ext_fp_callout_body">Inside a Flatpak sandbox, ~/.local/share maps to ~/.var/app/io.github.solarpush.RegionToShare/data and host tools like kpackagetool6 or gnome-extensions are isolated. Installing the applet on your host takes two quick steps:</span>
+          </div>
+
+          <h3 data-i18n="ext_fp_s1_title">1. Install the KDE Plasmoid or GNOME Extension on your host</h3>
+
+          <div class="split-2">
+            <div>
+              <p style="font-size: 0.9rem; color: var(--text-secondary)" data-i18n="ext_fp_s1_kde">
+                On KDE Plasma 6 — download org.kde.plasma.regiontoshare-&lt;version&gt;.plasmoid from GitHub Releases (or KDE Store / Discover):
+              </p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span>bash — Host KDE Plasma 6</span>
+                  <button class="copy-btn" type="button">Copy</button>
+                </div>
+                <pre><code>curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/org.kde.plasma.regiontoshare-3.0.0.plasmoid
+kpackagetool6 -t Plasma/Applet -i org.kde.plasma.regiontoshare-3.0.0.plasmoid</code></pre>
+              </div>
+            </div>
+
+            <div>
+              <p style="font-size: 0.9rem; color: var(--text-secondary)" data-i18n="ext_fp_s1_gnome">
+                On GNOME Shell — download region-to-share@solarpush.github.io-&lt;version&gt;.shell-extension.zip from GitHub Releases (or extensions.gnome.org):
+              </p>
+              <div class="code-block">
+                <div class="code-header">
+                  <span>bash — Host GNOME Shell</span>
+                  <button class="copy-btn" type="button">Copy</button>
+                </div>
+                <pre><code>curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share@solarpush.github.io-3.0.0.shell-extension.zip
+gnome-extensions install --force region-to-share@solarpush.github.io-3.0.0.shell-extension.zip
+gnome-extensions enable region-to-share@solarpush.github.io</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <h3 style="margin-top: 12px" data-i18n="ext_fp_s2_title">2. Register the host D-Bus auto-activation bridge to Flatpak</h3>
+          <p style="color: var(--text-secondary)" data-i18n="ext_fp_s2_desc">
+            Flatpak automatically permits io.github.solarpush.RegionToShare to own its D-Bus name while running. Creating this session D-Bus service file lets clicking the KDE/GNOME panel icon wake up the Flatpak automatically even when the app is closed:
+          </p>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span>bash — Host D-Bus Service for Flatpak</span>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+            <pre><code>mkdir -p ~/.local/share/dbus-1/services
+cat &gt; ~/.local/share/dbus-1/services/io.github.solarpush.RegionToShare.service &lt;&lt; 'EOF'
+[D-BUS Service]
+Name=io.github.solarpush.RegionToShare
+Exec=/usr/bin/flatpak run io.github.solarpush.RegionToShare daemon
+EOF
+
+busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig</code></pre>
+          </div>
+        </div>
+
+        <!-- Extension Panel 3: Snap Strict Limitation -->
+        <div id="snap-limitations" class="tab-panel" data-panel-group="extensions">
+          <div class="callout callout-warn" style="margin-top: 0">
+            <strong data-i18n="ext_snap_callout_title">Why KDE &amp; GNOME panel extensions cannot control the Snap package</strong>
+            <span data-i18n="ext_snap_callout_body">Both the KDE Plasma 6 Plasmoid and the GNOME Shell Extension communicate with Region to Share over the host session D-Bus name io.github.solarpush.RegionToShare. Under Snap strict confinement:</span>
+            <ul class="steps-list">
+              <li data-i18n="ext_snap_l1">AppArmor blocks the confined Snap process from claiming io.github.solarpush.RegionToShare on the host session bus (declaring a custom D-Bus slot triggers a manual store review block on Snapcraft).</li>
+              <li data-i18n="ext_snap_l2">Strict confinement also blocks writing to host ~/.local/share/plasma/plasmoids, ~/.local/share/gnome-shell/extensions, and ~/.local/share/dbus-1/services.</li>
+            </ul>
+          </div>
+
+          <div class="callout callout-ok">
+            <strong data-i18n="ext_snap_works_title">What works 100% inside the Snap edition?</strong>
+            <span data-i18n="ext_snap_works_body">Everything built into the app works normally: QuickHub GUI, the detached floating Mini-HUD pill (which gives you Pause, Live Record, Stop, and Region controls on screen), Wayland ScreenCast Portal, PipeWire Virtual Camera, and FFmpeg live recording.</span>
+          </div>
+
+          <h4 data-i18n="ext_snap_switch_title">Want the KDE Plasma or GNOME top-bar integration? Switch from Snap to Flatpak (manual bundle from Releases) or Native:</h4>
+          <div class="code-block">
+            <div class="code-header">
+              <span>bash — Switch from Snap to Flatpak (from Releases)</span>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+            <pre><code>sudo snap remove region-to-share
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+curl -LO https://github.com/solarpush/region-to-share/releases/latest/download/region-to-share-3.0.0-x86_64.flatpak
+flatpak install --user -y region-to-share-3.0.0-x86_64.flatpak</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span data-i18n="footer_note">MIT License · Built with Rust for Linux (Wayland &amp; X11).</span>
+      <div>
+        <a href="https://github.com/solarpush/region-to-share" target="_blank" rel="noopener">GitHub</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/solarpush/region-to-share/releases" target="_blank" rel="noopener">Releases</a>
+        &nbsp;·&nbsp;
+        <a href="https://github.com/solarpush/region-to-share/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -23,7 +23,7 @@ description: |
 grade: stable
 confinement: strict
 
-website: https://github.com/solarpush/region-to-share
+website: https://solarpush.github.io/region-to-share/
 issues: https://github.com/solarpush/region-to-share/issues
 source-code: https://github.com/solarpush/region-to-share
 
@@ -99,10 +99,12 @@ parts:
       - libfontconfig1-dev
       - libfreetype6-dev
     stage-packages:
-      # Live recorder, pause video loop & PNG clipboard helpers
+      # Live recorder, VA-API GPU drivers, pause video loop & PNG clipboard helpers
       - ffmpeg
       - libva2
       - libva-drm2
+      - mesa-va-drivers
+      - intel-media-va-driver
       - wl-clipboard
       - xclip
       # X11 runtime
@@ -155,7 +157,7 @@ parts:
     override-pull: |
       craftctl default
       # Snapcraft ignores .snapignore; strip any host build/git artifacts
-      rm -rf target .git .flatpak-builder build-flatpak dist videos
+      rm -rf target .git .flatpak-builder build-flatpak dist site videos
     override-build: |
       # Bootstrap official Rust stable toolchain cleanly inside the build dir
       # (avoids Debian/Ubuntu apt rustup self-update bug and skips rust-docs/clippy/rustfmt)
@@ -235,10 +237,10 @@ parts:
         export XLOCALEDIR="$SNAP/usr/share/X11/locale"
       fi
 
-      # OpenGL & VA-API - prefer host drivers for hardware acceleration
-      export LIBGL_DRIVERS_PATH="/usr/lib/x86_64-linux-gnu/dri:$SNAP/usr/lib/x86_64-linux-gnu/dri"
-      export LIBVA_DRIVERS_PATH="/usr/lib/x86_64-linux-gnu/dri:$SNAP/usr/lib/x86_64-linux-gnu/dri"
-      export __EGL_VENDOR_LIBRARY_DIRS="/usr/share/glvnd/egl_vendor.d:$SNAP/usr/share/glvnd/egl_vendor.d"
+      # OpenGL & VA-API - use staged core24 drivers first to avoid glibc mismatches on Fedora/Arch hosts
+      export LIBGL_DRIVERS_PATH="$SNAP/usr/lib/x86_64-linux-gnu/dri:/var/lib/snapd/lib/gl/dri:/usr/lib/x86_64-linux-gnu/dri"
+      export LIBVA_DRIVERS_PATH="$SNAP/usr/lib/x86_64-linux-gnu/dri:/var/lib/snapd/lib/gl/dri:/usr/lib/x86_64-linux-gnu/dri"
+      export __EGL_VENDOR_LIBRARY_DIRS="$SNAP/usr/share/glvnd/egl_vendor.d:/var/lib/snapd/lib/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d"
 
       # PipeWire - use snap's plugins and config, connect to host daemon
       export PIPEWIRE_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR"
@@ -249,8 +251,8 @@ parts:
       # D-Bus for Portal & panel integration communication
       export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$REAL_XDG_RUNTIME_DIR/bus}"
 
-      # LD_LIBRARY_PATH for snap libraries
-      export LD_LIBRARY_PATH="$SNAP/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+      # LD_LIBRARY_PATH for snap libraries (including Ubuntu subdirs required by staged ffmpeg)
+      export LD_LIBRARY_PATH="$SNAP/usr/lib/x86_64-linux-gnu:$SNAP/usr/lib/x86_64-linux-gnu/pulseaudio:$SNAP/usr/lib/x86_64-linux-gnu/blas:$SNAP/usr/lib/x86_64-linux-gnu/lapack:$LD_LIBRARY_PATH"
 
       exec "$SNAP/bin/region-to-share-bin" "$@"
       WRAPPER_EOF
@@ -262,7 +264,7 @@ parts:
     source-type: local
     override-pull: |
       craftctl default
-      rm -rf target .git .flatpak-builder build-flatpak dist videos
+      rm -rf target .git .flatpak-builder build-flatpak dist site videos
     organize:
       region-to-share.desktop: usr/share/applications/region-to-share.desktop
       images/region-to-share-64.png: usr/share/icons/hicolor/64x64/apps/region-to-share.png

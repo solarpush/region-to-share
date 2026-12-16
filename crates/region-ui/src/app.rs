@@ -1119,6 +1119,15 @@ impl RegionApp {
                     self.set_notice(e);
                 }
                 UiEvent::Notice(n) => {
+                    info!("[UI] {}", n);
+                    // If recording failed during a Record-only session (no mirror window, no vcam),
+                    // stop the empty session so the user sees the notice on QuickHub immediately.
+                    if n.starts_with("Recording unavailable:") {
+                        self.hud_state.is_recording = false;
+                        if !self.mirror_visible {
+                            self.stop_live_session(ctx, true);
+                        }
+                    }
                     self.set_notice(n);
                 }
                 UiEvent::Stopped => {
@@ -1791,7 +1800,7 @@ impl RegionApp {
                             .color(self.palette.text_primary),
                     );
                     ui.label(
-                        egui::RichText::new(format!("v{} · {} · {}", env!("CARGO_PKG_VERSION"), ds.label(), de.label()))
+                        egui::RichText::new(format!("v{} · {} · {}", region_platform::app_version(), ds.label(), de.label()))
                             .size(11.0)
                             .color(self.palette.text_muted),
                     );
@@ -2712,8 +2721,14 @@ async fn run_capture_pipeline(
                             recorder = Some(rec);
                         }
                         Err(e) => {
+                            error!(
+                                "[Pipeline] Failed to start live recording -> {}: {}",
+                                path.display(),
+                                e
+                            );
                             let _ = ui_tx
                                 .send(UiEvent::Notice(format!("Recording unavailable: {e}")));
+                            egui_ctx.request_repaint();
                         }
                     }
                 }
@@ -2776,8 +2791,14 @@ async fn run_capture_pipeline(
                                 recorder = Some(rec);
                             }
                             Err(e) => {
+                                error!(
+                                    "[Pipeline] Failed to start live recording -> {}: {}",
+                                    path.display(),
+                                    e
+                                );
                                 let _ = ui_tx
                                     .send(UiEvent::Notice(format!("Recording unavailable: {e}")));
+                                egui_ctx.request_repaint();
                             }
                         }
                     }

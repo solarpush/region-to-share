@@ -5,7 +5,7 @@
 //! absent). Instead, hardware candidates are smoke-tested with a tiny 1-frame
 //! `640x360` null encode so only genuinely usable GPU/CPU encoders are chosen.
 
-use log::debug;
+use log::{debug, warn};
 use region_core::{ContainerFormat, HardwareEncoder, VideoCodec};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -53,7 +53,20 @@ impl EncoderCapabilities {
                 let text = String::from_utf8_lossy(&out.stdout);
                 caps.ffmpeg_version = text.lines().next().map(|l| l.trim().to_string());
             }
-            _ => return caps,
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let detail = stderr.lines().next().unwrap_or("unknown error").trim();
+                warn!(
+                    "[Probe] `ffmpeg -version` failed ({}): {}",
+                    out.status, detail
+                );
+                caps.ffmpeg_version = Some(format!("Error ({}): {detail}", out.status));
+                return caps;
+            }
+            Err(e) => {
+                warn!("[Probe] Could not execute `ffmpeg`: {e}");
+                return caps;
+            }
         }
 
         let Ok(out) = Command::new("ffmpeg")

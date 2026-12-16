@@ -9,6 +9,39 @@ use std::process::Command;
 pub const PLASMOID_ID: &str = "org.kde.plasma.regiontoshare";
 pub const GNOME_UUID: &str = "region-to-share@solarpush.github.io";
 
+pub const WEBSITE_URL: &str = "https://solarpush.github.io/region-to-share/";
+pub const DOCS_INTEGRATIONS_URL: &str =
+    "https://solarpush.github.io/region-to-share/#integrations";
+pub const DOCS_FLATPAK_INTEGRATIONS_URL: &str =
+    "https://solarpush.github.io/region-to-share/#flatpak-extensions";
+pub const DOCS_SNAP_LIMITATIONS_URL: &str =
+    "https://solarpush.github.io/region-to-share/#snap-limitations";
+
+/// Return the documentation anchor URL appropriate for the active [`PackageFormat`].
+pub fn integration_guide_url(pkg: PackageFormat) -> &'static str {
+    match pkg {
+        PackageFormat::Native => DOCS_INTEGRATIONS_URL,
+        PackageFormat::Flatpak => DOCS_FLATPAK_INTEGRATIONS_URL,
+        PackageFormat::Snap => DOCS_SNAP_LIMITATIONS_URL,
+    }
+}
+
+fn ensure_native_host_install() -> Result<(), String> {
+    match PackageFormat::detect() {
+        PackageFormat::Native => Ok(()),
+        PackageFormat::Flatpak => Err(format!(
+            "Direct desktop extension installation is not available from inside the Flatpak sandbox \
+             (host ~/.local/share and kpackagetool6/gnome-extensions are isolated).\n\
+             Follow the Flatpak host setup guide: {DOCS_FLATPAK_INTEGRATIONS_URL}"
+        )),
+        PackageFormat::Snap => Err(format!(
+            "KDE Plasma & GNOME Shell panel extensions cannot control the strict Snap package \
+             (Snap AppArmor confinement blocks session D-Bus service ownership and host ~/.local/share access).\n\
+             Use the Native binary or Flatpak edition for panel extensions — details: {DOCS_SNAP_LIMITATIONS_URL}"
+        )),
+    }
+}
+
 /// Installation status of desktop integration components.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IntegrationStatus {
@@ -64,6 +97,12 @@ pub fn check_installed() -> (bool, bool) {
 }
 
 pub fn integration_status() -> IntegrationStatus {
+    // Inside Flatpak/Snap sandboxes, `data_dir()` points to an isolated container directory
+    // (`~/.var/app/.../data` or `~/snap/...`), never the host desktop's `~/.local/share`.
+    if PackageFormat::detect() != PackageFormat::Native {
+        return IntegrationStatus::default();
+    }
+
     let kde_user = data_dir().join("plasma/plasmoids").join(PLASMOID_ID);
     let kde_sys = PathBuf::from("/usr/share/plasma/plasmoids").join(PLASMOID_ID);
     let kde_installed = kde_user.exists() || kde_sys.exists();
@@ -84,6 +123,7 @@ pub fn integration_status() -> IntegrationStatus {
 }
 
 pub fn install_kde() -> Result<String, String> {
+    ensure_native_host_install()?;
     let Some(src) = locate_integration_dir("kde-plasmoid") else {
         return Err("Could not locate `integrations/kde-plasmoid` directory.".into());
     };
@@ -136,6 +176,7 @@ pub fn install_kde() -> Result<String, String> {
 }
 
 pub fn uninstall_kde() -> Result<String, String> {
+    ensure_native_host_install()?;
     let output = Command::new("kpackagetool6")
         .args(["-t", "Plasma/Applet", "-r", PLASMOID_ID])
         .output();
@@ -157,6 +198,7 @@ pub fn uninstall_kde() -> Result<String, String> {
 }
 
 pub fn install_gnome() -> Result<String, String> {
+    ensure_native_host_install()?;
     let Some(src) = locate_integration_dir("gnome-extension") else {
         return Err("Could not locate `integrations/gnome-extension` directory.".into());
     };
@@ -184,6 +226,7 @@ pub fn install_gnome() -> Result<String, String> {
 }
 
 pub fn uninstall_gnome() -> Result<String, String> {
+    ensure_native_host_install()?;
     let _ = Command::new("gnome-extensions")
         .args(["disable", GNOME_UUID])
         .status();
@@ -209,6 +252,7 @@ fn resolve_host_daemon_exec() -> String {
 }
 
 pub fn install_dbus_and_systemd() -> Result<String, String> {
+    ensure_native_host_install()?;
     let daemon_exec = resolve_host_daemon_exec();
 
     let dbus_dir = data_dir().join("dbus-1/services");
