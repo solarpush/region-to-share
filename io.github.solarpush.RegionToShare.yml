@@ -2,48 +2,26 @@ app-id: io.github.solarpush.RegionToShare
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
-
-# Extensions SDK nécessaires
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable  # toolchain Rust stable
-  - org.freedesktop.Sdk.Extension.llvm20        # clang/libclang pour bindgen (PipeWire)
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm20
 
 command: region-to-share
 separate-locales: false
 
 finish-args:
-  # ── Affichage ──────────────────────────────────────────────────────────────
-  - --socket=wayland          # Wayland natif (GNOME, KDE, Sway, Hyprland…)
-  - --socket=fallback-x11     # X11 / XWayland fallback
-  - --share=ipc               # Mémoire partagée X11 (MIT-SHM)
-  # ── GPU / DMA-BUF ──────────────────────────────────────────────────────────
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
   - --device=dri
-  # ── PipeWire (capture Wayland + Caméra Virtuelle) ──────────────────────────
   - --filesystem=xdg-run/pipewire-0
-  # Note D-Bus : Flatpak accorde déjà automatiquement la propriété de l'app-id
-  # (`io.github.solarpush.RegionToShare`) sur le bus de session (ne pas ajouter --own-name).
-  # ── Enregistrements vidéo live & snapshots ─────────────────────────────────
   - --filesystem=xdg-videos/RegionToShare:create
   - --filesystem=xdg-pictures/RegionToShare:create
   - --socket=pulseaudio
-  # ── Curseurs Wayland (thème hôte + fallback Adwaita embarqué dans /app) ────
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons:/app/share/icons:/usr/share/icons
   - --env=XCURSOR_THEME=Adwaita
 
-# ── Options de build globales ──────────────────────────────────────────────────
-build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm20/bin
-  env:
-    CARGO_HOME: /run/build/cargo-home
-    RUST_BACKTRACE: '1'
-    # libclang pour bindgen (crate pipewire)
-    LIBCLANG_PATH: /usr/lib/sdk/llvm20/lib
-    BINDGEN_EXTRA_CLANG_ARGS: >-
-      -I/usr/lib/sdk/llvm20/include
-      -I/usr/include
-
 modules:
-  # ── Thème de curseurs Adwaita (absent du runtime org.freedesktop.Platform) ─────
   - name: adwaita-icon-theme
     buildsystem: meson
     cleanup:
@@ -55,10 +33,8 @@ modules:
         url: https://download.gnome.org/sources/adwaita-icon-theme/46/adwaita-icon-theme-46.0.tar.xz
         sha256: 4bcb539bd75d64da385d6fa08cbaa9ddeaceb6ac8e82b85ba6c41117bf5ba64e
 
-  # ── Application principale ───────────────────────────────────────────────────────────────
   - name: region-to-share
     buildsystem: simple
-
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm20/bin
       env:
@@ -67,10 +43,7 @@ modules:
         BINDGEN_EXTRA_CLANG_ARGS: >-
           -I/usr/lib/sdk/llvm20/include
           -I/usr/include
-
     build-commands:
-      # ── Config vendor (CARGO_HOME override empêche la lecture du .cargo/config
-      #    généré par flatpak-cargo-generator → on le recrée explicitement)
       - mkdir -p .cargo
       - |
         cat > .cargo/config.toml << 'EOF'
@@ -80,79 +53,23 @@ modules:
         [source.vendored-sources]
         directory = "cargo/vendor"
         EOF
-
-      # ── Compile ─────────────────────────────────────────────────────────────
       - cargo --offline build --release -p region-cli
-
-      # ── Binaire ─────────────────────────────────────────────────────────────
       - install -Dm755 target/release/region-to-share /app/bin/region-to-share
-
-      # ── Intégrations KDE Plasma 6 & GNOME Shell ─────────────────────────────
       - mkdir -p /app/share/region-to-share
       - cp -r integrations /app/share/region-to-share/integrations
-
-      # ── Licence ─────────────────────────────────────────────────────────────
       - install -Dm644 LICENSE /app/share/licenses/io.github.solarpush.RegionToShare/LICENSE
-
-      # ── Fichier .desktop ────────────────────────────────────────────────────
-      - install -Dm644 io.github.solarpush.RegionToShare.desktop
-          /app/share/applications/io.github.solarpush.RegionToShare.desktop
-
-      # ── Icônes ──────────────────────────────────────────────────────────────
-      - install -Dm644 images/region-to-share-32.png
-          /app/share/icons/hicolor/32x32/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share-48.png
-          /app/share/icons/hicolor/48x48/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share-64.png
-          /app/share/icons/hicolor/64x64/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share-128.png
-          /app/share/icons/hicolor/128x128/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share-256.png
-          /app/share/icons/hicolor/256x256/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share-512.png
-          /app/share/icons/hicolor/512x512/apps/io.github.solarpush.RegionToShare.png
-      - install -Dm644 images/region-to-share.svg
-          /app/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg
-
-      # ── AppStream metadata (obligatoire Flathub) ─────────────────────────────
-      - install -Dm644 io.github.solarpush.RegionToShare.metainfo.xml
-          /app/share/metainfo/io.github.solarpush.RegionToShare.metainfo.xml
-
+      - install -Dm644 io.github.solarpush.RegionToShare.desktop /app/share/applications/io.github.solarpush.RegionToShare.desktop
+      - install -Dm644 images/region-to-share-32.png /app/share/icons/hicolor/32x32/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share-48.png /app/share/icons/hicolor/48x48/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share-64.png /app/share/icons/hicolor/64x64/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share-128.png /app/share/icons/hicolor/128x128/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share-256.png /app/share/icons/hicolor/256x256/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share-512.png /app/share/icons/hicolor/512x512/apps/io.github.solarpush.RegionToShare.png
+      - install -Dm644 images/region-to-share.svg /app/share/icons/hicolor/scalable/apps/io.github.solarpush.RegionToShare.svg
+      - install -Dm644 io.github.solarpush.RegionToShare.metainfo.xml /app/share/metainfo/io.github.solarpush.RegionToShare.metainfo.xml
     sources:
-      # ── Source principale (tag stable requis pour Flathub) ───────────────────
-      # Mettre à jour commit avec le SHA complet du tag avant soumission Flathub :
-      #   git tag v3.0.0 && git push --tags && git rev-parse v3.0.0
       - type: git
         url: https://github.com/solarpush/region-to-share
         tag: v3.0.0
-        commit: REPLACE_WITH_V3_0_0_TAG_COMMIT_SHA
-
-      # Crates Cargo vendorisés (générer avec flatpak-cargo-generator)
+        commit: d9b5e1c25555247df8b629765018d755c9acdba9
       - cargo-sources.json
-
-# ─────────────────────────────────────────────────────────────────────────────
-# COMMANDES UTILES
-# ─────────────────────────────────────────────────────────────────────────────
-#
-# 1. Installer les dépendances flatpak :
-#    flatpak install flathub \
-#      org.freedesktop.Platform//25.08 \
-#      org.freedesktop.Sdk//25.08 \
-#      org.freedesktop.Sdk.Extension.rust-stable//25.08 \
-#      org.freedesktop.Sdk.Extension.llvm20//25.08
-#
-# 2. Générer cargo-sources.json (une seule fois, ou après mise à jour Cargo.lock) :
-#    uv tool install flatpak-cargo-generator
-#    flatpak-cargo-generator Cargo.lock -o cargo-sources.json
-#
-# 3. Build local (test) :
-#    flatpak-builder --force-clean --user --install build-flatpak \
-#      io.github.solarpush.RegionToShare.yml
-#
-# 4. Lancer l'app installée :
-#    flatpak run io.github.solarpush.RegionToShare
-#
-# 5. Build rapide sans install (debug) :
-#    flatpak-builder --force-clean build-flatpak \
-#      io.github.solarpush.RegionToShare.yml
-# ─────────────────────────────────────────────────────────────────────────────

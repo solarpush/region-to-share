@@ -2,13 +2,17 @@
 <component type="desktop-application">
 	<id>io.github.solarpush.RegionToShare</id>
 	<name>Region to Share</name>
-	<summary>Share, record live, or stream any selected screen region</summary>
-	<summary xml:lang="fr">Partagez, enregistrez en live ou diffusez n'importe quelle zone de l'écran</summary>
+	<summary>Share or record screen regions</summary>
+	<summary xml:lang="fr">Partager ou enregistrer une zone</summary>
 	<metadata_license>CC0-1.0</metadata_license>
 	<project_license>MIT</project_license>
 	<developer id="io.github.solarpush">
 		<name>solarpush</name>
 	</developer>
+	<branding>
+		<color type="primary" scheme_preference="light">#bed2ff</color>
+		<color type="primary" scheme_preference="dark">#1f3366</color>
+	</branding>
 	<description>
 		<p>
 			Region to Share lets you select a specific area of your screen to display it in a
@@ -68,71 +72,71 @@
 				Region selection on an ultrawide screen
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-1.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-1.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Live region preview window ready to share
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-2.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-2.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Sharing a cropped workspace area in video calls
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-3.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-3.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Capture and streaming settings configuration
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-4.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-4.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Adjusting frame rate and display preferences
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-5.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-5.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Real-time region mirroring on Linux desktop
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-6.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-6.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Selecting an application area to broadcast
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-7.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-7.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Clean borderless mirror window for screen sharing
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-8.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-8.png
 			</image>
 		</screenshot>
 		<screenshot>
 			<caption>
-				Region to Share in action
+				Performance and capture session controls
 			</caption>
 			<image>
-				https://raw.githubusercontent.com/solarpush/region-to-share/main/images/screenshots/screenshot-9.png
+				https://raw.githubusercontent.com/solarpush/region-to-share/d9b5e1c25555247df8b629765018d755c9acdba9/images/screenshots/screenshot-9.png
 			</image>
 		</screenshot>
 	</screenshots>
