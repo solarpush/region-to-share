@@ -175,7 +175,7 @@ jobs:
       - name: Install Flatpak & Freedesktop SDK 25.08
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak flatpak-builder python3-yaml
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub \
             org.freedesktop.Platform//25.08 \
@@ -186,8 +186,35 @@ jobs:
       - name: Build & bundle .flatpak
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
-          flatpak-builder --user --force-clean --repo=flatpak-repo build-flatpak io.github.solarpush.RegionToShare.local.yml
-          flatpak build-bundle flatpak-repo "region-to-share-${VERSION}-x86_64.flatpak" io.github.solarpush.RegionToShare \
+          tar -czf /tmp/region-to-share-src.tar.gz \
+            --exclude='./.git' \
+            --exclude='./.flatpak-builder' \
+            --exclude='./build-flatpak' \
+            --exclude='./flatpak-repo' \
+            --exclude='./target' \
+            --exclude='./dist' \
+            --exclude='./site' \
+            --exclude='./videos' \
+            --transform='s,^\.,region-to-share,' \
+            .
+          python3 -c '
+          import yaml
+          with open("io.github.solarpush.RegionToShare.yml", "r", encoding="utf-8") as f:
+              manifest = yaml.safe_load(f)
+          manifest["modules"][-1]["sources"] = [
+              {"type": "archive", "path": "/tmp/region-to-share-src.tar.gz"},
+              "cargo-sources.json",
+          ]
+          with open(".flatpak-ci.yml", "w", encoding="utf-8") as f:
+              yaml.safe_dump(manifest, f, sort_keys=False)
+          '
+          flatpak-builder --user --disable-rofiles-fuse --force-clean \
+            --state-dir=/tmp/flatpak-state \
+            --repo=/tmp/flatpak-repo \
+            /tmp/flatpak-build \
+            .flatpak-ci.yml
+          rm -f .flatpak-ci.yml
+          flatpak build-bundle /tmp/flatpak-repo "region-to-share-${VERSION}-x86_64.flatpak" io.github.solarpush.RegionToShare \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
           ls -lh "region-to-share-${VERSION}-x86_64.flatpak"
 

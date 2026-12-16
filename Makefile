@@ -102,7 +102,7 @@ install: ## Build + installe Flatpak en mode user
 
 package-flatpak: ## Construit un bundle .flatpak installable manuellement dans dist/
 	mkdir -p dist
-	$(FLATPAK_BUILDER) --force-clean --user --repo=flatpak-repo $(BUILDDIR) $(MANIFEST_LOCAL)
+	$(FLATPAK_BUILDER) --disable-rofiles-fuse --force-clean --user --repo=flatpak-repo $(BUILDDIR) $(MANIFEST_LOCAL)
 	flatpak build-bundle flatpak-repo dist/region-to-share-$(VERSION)-x86_64.flatpak $(APP_ID) \
 		--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 	@rm -rf .flatpak-builder/build flatpak-repo
