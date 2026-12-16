@@ -1,9 +1,10 @@
 [Desktop Entry]
 Name=Region to Share
-Comment=Share selected screen regions - perfect for ultrawide screens
+Comment=Share, record live, or stream selected screen regions - ideal for ultrawide screens
+Comment[fr]=Partagez, enregistrez en live ou diffusez une zone de l'écran - idéal pour écrans larges
 Exec=region-to-share
 Icon=${SNAP}/usr/share/pixmaps/region-to-share.png
 Terminal=false
 Type=Application
-Categories=Utility;Graphics;Network;
-Keywords=screen;share;region;video;meeting;conference;ultrawide;widescreen;multi-monitor;zoom;teams;discord;google-meet;screenshare;capture;21:9;32:9;
+Categories=Utility;Graphics;AudioVideo;Network;
+Keywords=screen;share;region;record;webcam;virtual-camera;pipewire;wayland;video;meeting;conference;ultrawide;widescreen;multi-monitor;zoom;teams;discord;google-meet;screenshare;capture;21:9;32:9;

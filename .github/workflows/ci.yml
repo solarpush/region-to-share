@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: Build, Lint, Test & Package (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libclang-dev \
+            clang \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libdbus-1-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            ffmpeg \
+            appstream \
+            desktop-file-utils \
+            libglib2.0-bin \
+            zip
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace
+
+      - name: Build release binary
+        run: cargo build --release -p region-cli
+
+      - name: Validate AppStream & Desktop metadata
+        run: |
+          appstreamcli validate --no-net io.github.solarpush.RegionToShare.metainfo.xml
+          desktop-file-validate io.github.solarpush.RegionToShare.desktop
+
+      - name: Package KDE Plasma 6 Plasmoid & GNOME Shell Extension
+        run: make package-kde package-gnome

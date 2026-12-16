@@ -18,15 +18,17 @@ finish-args:
   - --share=ipc               # Mémoire partagée X11 (MIT-SHM)
   # ── GPU / DMA-BUF ──────────────────────────────────────────────────────────
   - --device=dri
-  # ── PipeWire (capture Wayland) ─────────────────────────────────────────────
+  # ── PipeWire (capture Wayland + Caméra Virtuelle) ──────────────────────────
   - --filesystem=xdg-run/pipewire-0
-  # ── Curseurs Wayland ──────────────────────────────────────────────────────
-  # adwaita-icon-theme est compilé dans /app, donc disponible sans accès hôte.
-  - --env=XCURSOR_PATH=/app/share/icons:/usr/share/icons
+  # Note D-Bus : Flatpak accorde déjà automatiquement la propriété de l'app-id
+  # (`io.github.solarpush.RegionToShare`) sur le bus de session (ne pas ajouter --own-name).
+  # ── Enregistrements vidéo live & snapshots ─────────────────────────────────
+  - --filesystem=xdg-videos/RegionToShare:create
+  - --filesystem=xdg-pictures/RegionToShare:create
+  - --socket=pulseaudio
+  # ── Curseurs Wayland (thème hôte + fallback Adwaita embarqué dans /app) ────
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons:/app/share/icons:/usr/share/icons
   - --env=XCURSOR_THEME=Adwaita
-  - --env=XDG_DATA_DIRS=/app/share:/usr/share
-  # ── Supprimer DISPLAY pour éviter le timeout X11 du clipboard (arboard) ───
-  - --unset-env=DISPLAY
 
 # ── Options de build globales ──────────────────────────────────────────────────
 build-options:
@@ -76,10 +78,13 @@ modules:
         EOF
 
       # ── Compile ─────────────────────────────────────────────────────────────
-      - cargo --offline build --release
+      - cargo --offline build --release -p region-cli
 
       # ── Binaire ─────────────────────────────────────────────────────────────
-      - install -Dm755 target/release/region-ui-egui /app/bin/region-to-share
+      - install -Dm755 target/release/region-to-share /app/bin/region-to-share
+
+      # ── Intégrations KDE Plasma 6 & GNOME Shell ─────────────────────────────
+      - cp -r integrations /app/share/region-to-share/integrations
 
       # ── Licence ─────────────────────────────────────────────────────────────
       - install -Dm644 LICENSE /app/share/licenses/io.github.solarpush.RegionToShare/LICENSE
@@ -110,12 +115,12 @@ modules:
 
     sources:
       # ── Source principale (tag stable requis pour Flathub) ───────────────────
-      # Mettre à jour tag + commit avant soumission :
-      #   git tag v2.0.0 && git push --tags
+      # Mettre à jour commit avec le SHA complet du tag avant soumission Flathub :
+      #   git tag v3.0.0 && git push --tags && git rev-parse v3.0.0
       - type: git
         url: https://github.com/solarpush/region-to-share
-        tag: v2.0.0
-        commit: REPLACE_WITH_FULL_COMMIT_SHA
+        tag: v3.0.0
+        commit: REPLACE_WITH_V3_0_0_TAG_COMMIT_SHA
 
       # Crates Cargo vendorisés (générer avec flatpak-cargo-generator)
       - cargo-sources.json

@@ -2,7 +2,8 @@
 <component type="desktop-application">
 	<id>io.github.solarpush.RegionToShare</id>
 	<name>Region to Share</name>
-	<summary>Share a selected screen region in video calls</summary>
+	<summary>Share, record live, or stream any selected screen region</summary>
+	<summary xml:lang="fr">Partagez, enregistrez en live ou diffusez n'importe quelle zone de l'écran</summary>
 	<metadata_license>CC0-1.0</metadata_license>
 	<project_license>MIT</project_license>
 	<developer id="io.github.solarpush">
@@ -10,42 +11,39 @@
 	</developer>
 	<description>
 		<p>
-			Region-to-Share lets you select a specific area of your screen and display it
-			in a dedicated window that you can share directly in video conferencing
-			applications such as Google Meet, Teams, Discord, or Zoom.
+			Region to Share lets you select a specific area of your screen to display it in a
+			100% clean mirror window for video calls (Google Meet, Teams, Discord, Zoom, OBS),
+			record it live to disk, or expose it directly as a PipeWire virtual webcam.
 		</p>
 		<p>
-			This is especially useful for ultra-wide (21:9, 32:9) or multi-monitor setups
-			where sharing the full screen would expose too much, or where you only want to
-			share one application region without switching windows.
+			Built natively in Rust for Linux (Wayland and X11), it is designed for ultra-wide
+			(21:9, 32:9) and multi-monitor workstations where sharing a full monitor exposes too
+			much or looks unreadable to viewers.
 		</p>
 		<p>
-			Features:
+			Key features in v3.0:
 		</p>
 		<ul>
 			<li>
-				Interactive region selection with real-time preview
+				100% pure-pixel Mirror Window with controls isolated in a detached floating Mini-HUD pill
 			</li>
 			<li>
-				High-performance real-time display (native Rust, low CPU usage)
+				Branded Pause / Be Right Back screen (custom message or looping video) while keeping the Wayland portal alive
 			</li>
 			<li>
-				Native Wayland support via XDG Desktop Portal / PipeWire
+				Pro Spotlight Region Selector with 8 resize handles, aspect-ratio locks (16:9, 16:10, 4:3, 1:1, 9:16, 21:9), 4x magnifier, and saved 1-click Region Presets
 			</li>
 			<li>
-				Native X11 support
+				Live crash-safe recording to MKV, Fragmented MP4, WebM, GIF, or RTMP/SRT with VA-API / NVENC hardware encoding and audio capture
 			</li>
 			<li>
-				Modern egui interface
+				PipeWire Virtual Camera (plus automatic v4l2loopback bridge) to stream any region as a webcam
 			</li>
 			<li>
-				Adjustable window opacity
+				First-class Wayland support via XDG Desktop Portal ScreenCast (persisted restore_token, KDE Plasma 6 direct rectangular region mode, and live minimized-window sharing) alongside zero-copy X11 XShm
 			</li>
 			<li>
-				Performance monitoring overlay
-			</li>
-			<li>
-				Remembers last selected region
+				Companion KDE Plasma 6 Plasmoid, GNOME Shell Quick Settings Extension, and scriptable CLI / D-Bus control
 			</li>
 		</ul>
 	</description>
@@ -139,6 +137,27 @@
 		</screenshot>
 	</screenshots>
 	<releases>
+		<release version="3.0.0" date="2026-12-16">
+			<description>
+				<p>
+					Version 3.0.0 — Full Capabilities Release:
+				</p>
+				<ul>
+					<li>
+						Redesigned QuickHub with OS-synced Dark/Light theme, 1-click Region Presets, and Pro Spotlight Selector (8 handles, aspect ratios, 4x loupe)
+					</li>
+					<li>
+						100% pure Mirror Window paired with a detached floating Mini-HUD pill, Wayland minimize-while-sharing support, and branded Pause Screen (custom message or looping video)
+					</li>
+					<li>
+						Crash-safe live recording (MKV, Fragmented MP4, WebM, GIF, RTMP/SRT) with VA-API / NVENC hardware encoding and audio capture
+					</li>
+					<li>
+						PipeWire Virtual Camera with optional v4l2loopback bridge, persisted Wayland portal restore_token, KDE Plasma 6 Plasmoid, GNOME Shell Extension, and enriched CLI / D-Bus daemon
+					</li>
+				</ul>
+			</description>
+		</release>
 		<release version="2.0.0-beta3" date="2026-03-04">
 			<description>
 				<p>
@@ -189,6 +208,18 @@
 			capture
 		</keyword>
 		<keyword>
+			record
+		</keyword>
+		<keyword>
+			webcam
+		</keyword>
+		<keyword>
+			pipewire
+		</keyword>
+		<keyword>
+			wayland
+		</keyword>
+		<keyword>
 			video
 		</keyword>
 		<keyword>
@@ -221,6 +252,9 @@
 			Graphics
 		</category>
 		<category>
+			AudioVideo
+		</category>
+		<category>
 			Network
 		</category>
 	</categories>
@@ -228,6 +262,9 @@
 		<binary>
 			region-to-share
 		</binary>
+		<dbus type="user">
+			io.github.solarpush.RegionToShare
+		</dbus>
 	</provides>
 	<recommends>
 		<display_length compare="ge">

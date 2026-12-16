@@ -1,32 +1,24 @@
 name: region-to-share
 base: core24
-version: '2.1.3'
+version: '3.0.0'
 title: Region to Share
-summary: Share selected screen regions in video calls
+summary: Share, record live, or stream selected screen regions
 description: |
-  Region to Share allows you to select a specific area of your screen
-  and display it in a window that you can share directly 
-  in your video conferencing applications (Google Meet, Teams, Discord, etc.).
+  Region to Share lets you select any area of your screen to share it cleanly
+  in video calls (Google Meet, Teams, Discord, Zoom, OBS), record it live to
+  disk, or publish it as a virtual webcam — ideal for ultrawide (21:9, 32:9)
+  and multi-monitor setups.
 
-  Version 2.1.3 Complete Rust rewrite with improved performance.
-  
-  What's new:
-  - Native Rust implementation (no Python dependencies)
-  - Lower CPU usage
-  - Native Wayland support via XDG Desktop Portal
-  - Native X11 support
-  - Modern egui interface
-  - Smaller binary size
-
-  Features:
-  - Interactive region selection
-  - High-performance real-time display
-  - Works on X11 and Wayland (GNOME, KDE, Sway, Hyprland, etc.)
-  - Performance monitoring overlay
-  - Adjustable window opacity
-  - Remember last region for quick reuse
-
-  BETA: This is a beta version. Please report issues on GitHub.
+  What's new in Version 3.0.0:
+  - 100% pure-pixel Mirror Window with a detached floating Mini-HUD pill
+  - Branded Pause / BRB Screen (custom message or looping video)
+  - Background sharing on Wayland (minimized window stays live via PipeWire)
+  - Live crash-safe video recording (MKV, Fragmented MP4, WebM, GIF, RTMP/SRT)
+    with VA-API / NVENC / CPU acceleration and optional desktop/mic audio
+  - Native PipeWire Virtual Camera (+ automatic v4l2loopback bridge)
+  - Pro Spotlight Selector (8 resize handles, aspect-ratio locks, 4x magnifier)
+  - Saved 1-click Region Presets & persisted Wayland Portal restore_token
+  - Unified CLI & D-Bus session control (io.github.solarpush.RegionToShare)
 
 grade: stable
 confinement: strict
@@ -43,6 +35,10 @@ platforms:
   amd64:
     build-on: [amd64]
 
+# Note: Custom `interface: dbus` slots trigger a manual human review block on Snapcraft Store
+# (`declaration-snap-v2_slots_installation`). Inside Snap confinement, single-instance & CLI/panel
+# IPC work automatically over the Unix domain socket (`$XDG_RUNTIME_DIR/region-to-share.sock`).
+
 apps:
   region-to-share:
     command: bin/region-to-share-wrapper
@@ -54,6 +50,9 @@ apps:
       - x11
       - opengl
       - screen-inhibit-control
+      - audio-playback
+      - audio-record
+      - camera
       - home
       - unity7
       - gsettings
@@ -69,6 +68,8 @@ parts:
     source: .
     source-type: local
     rust-channel: stable
+    rust-path:
+      - crates/region-cli
     rust-features: []
     build-packages:
       # Rust build tools
@@ -101,6 +102,12 @@ parts:
       - libfontconfig1-dev
       - libfreetype6-dev
     stage-packages:
+      # Live recorder, pause video loop & PNG clipboard helpers
+      - ffmpeg
+      - libva2
+      - libva-drm2
+      - wl-clipboard
+      - xclip
       # X11 runtime
       - libx11-6
       - libxext6
@@ -132,7 +139,7 @@ parts:
       - libpipewire-0.3-0
       - libspa-0.2-modules
       - pipewire  # Contains client.conf and other config files
-      # OpenGL/Mesa/EGL for DmaBuf import
+      # OpenGL/Mesa/EGL for rendering & VA-API / DMA-BUF
       - libgl1-mesa-dri
       - libegl1
       - libgles2
@@ -141,7 +148,7 @@ parts:
       - libegl-mesa0
       # D-Bus
       - libdbus-1-3
-      # Fonts
+      # Fonts & Cursor Theme
       - libfontconfig1
       - libfreetype6
       - fonts-dejavu-core
@@ -150,40 +157,44 @@ parts:
       - locales
     override-build: |
       craftctl default
-      
-      # The rust plugin builds the workspace, find our binary
+
       mkdir -p $CRAFT_PART_INSTALL/bin
-      
-      # Copy the release binary
-      if [ -f target/release/region-ui-egui ]; then
-        cp target/release/region-ui-egui $CRAFT_PART_INSTALL/bin/region-to-share-bin
+
+      # Locate the compiled release binary from the workspace target dir or cargo install bin
+      if [ -f target/release/region-to-share ]; then
+        cp target/release/region-to-share $CRAFT_PART_INSTALL/bin/region-to-share-bin
+      elif [ -f $CRAFT_PART_INSTALL/bin/region-to-share ]; then
+        mv $CRAFT_PART_INSTALL/bin/region-to-share $CRAFT_PART_INSTALL/bin/region-to-share-bin
       else
-        echo "ERROR: region-ui-egui binary not found!"
+        echo "ERROR: region-to-share binary not found!"
         exit 1
       fi
-      
+
       chmod +x $CRAFT_PART_INSTALL/bin/region-to-share-bin
-      
-      # Create wrapper script that sets up display environment
+
+      # Bundle desktop panel integrations (KDE Plasma 6 Plasmoid & GNOME Shell Extension)
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/region-to-share
+      cp -r integrations $CRAFT_PART_INSTALL/usr/share/region-to-share/integrations
+
+      # Create wrapper script that sets up display, PipeWire, VA-API, and D-Bus environment
       cat > $CRAFT_PART_INSTALL/bin/region-to-share-wrapper << 'WRAPPER_EOF'
       #!/bin/bash
-      
-      # Display detection - works on all distros (Ubuntu, Arch, Manjaro, Mint, Fedora)
-      # These variables are set by the desktop session and passed through snap plugs
-      
-      # CRITICAL: Fix XDG_RUNTIME_DIR for Wayland socket access
-      # Snap sets XDG_RUNTIME_DIR to /run/user/<uid>/snap.<name> but the Wayland
-      # socket is at /run/user/<uid>/wayland-0. We need to use the real runtime dir.
+
+      # Ensure staged utilities (ffmpeg, wl-copy, xclip) are discoverable
+      export PATH="$SNAP/usr/bin:$SNAP/bin:$PATH"
+
+      # CRITICAL: Fix XDG_RUNTIME_DIR for Wayland & PipeWire socket access
+      # Snap sets XDG_RUNTIME_DIR to /run/user/<uid>/snap.<name> whereas Wayland
+      # and PipeWire sockets live at /run/user/<uid>/.
       REAL_XDG_RUNTIME_DIR="/run/user/$(id -u)"
-      
-      # Wayland detection (KDE, GNOME Wayland, Sway, Hyprland, etc.)
+
+      # Wayland detection (KDE, GNOME Wayland, Sway, Hyprland, COSMIC, etc.)
       if [ -n "$WAYLAND_DISPLAY" ]; then
         export WAYLAND_DISPLAY="$WAYLAND_DISPLAY"
         export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
-        # Use real runtime dir for Wayland socket
         export XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR"
       fi
-      
+
       # X11 / XWayland detection
       if [ -n "$DISPLAY" ]; then
         export DISPLAY="$DISPLAY"
@@ -191,10 +202,9 @@ parts:
           export XDG_SESSION_TYPE="x11"
         fi
       fi
-      
-      # Fallback: try to detect from XDG_SESSION_TYPE if display vars are missing
+
+      # Fallback: try common defaults if display vars are missing
       if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
-        # Try common defaults
         if [ "$XDG_SESSION_TYPE" = "wayland" ]; then
           export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
           export DISPLAY="${DISPLAY:-:0}"
@@ -203,46 +213,43 @@ parts:
           export DISPLAY="${DISPLAY:-:0}"
         fi
       fi
-      
-      # XDG runtime dir fallback (for X11 or if not set above)
+
       export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$REAL_XDG_RUNTIME_DIR}"
-      
+
       # Locale - forward host locale so the app detects fr/en correctly
-      # Snap strict confinement can reset LANG to C or C.UTF-8
       export LANG="${LANG:-C.UTF-8}"
       export LANGUAGE="${LANGUAGE:-}"
       export LC_ALL="${LC_ALL:-}"
       export LC_MESSAGES="${LC_MESSAGES:-}"
-      
-      # XKB keyboard configuration - use snap's data or fallback to host
+
+      # XKB keyboard configuration
       if [ -d "$SNAP/usr/share/X11/xkb" ]; then
         export XKB_CONFIG_ROOT="$SNAP/usr/share/X11/xkb"
       else
         export XKB_CONFIG_ROOT="/usr/share/X11/xkb"
       fi
-      
-      # X11 locale/Compose files (xkbcommon Compose key support)
+
       if [ -d "$SNAP/usr/share/X11/locale" ]; then
         export XLOCALEDIR="$SNAP/usr/share/X11/locale"
       fi
-      
-      # OpenGL - prefer host drivers for better performance
+
+      # OpenGL & VA-API - prefer host drivers for hardware acceleration
       export LIBGL_DRIVERS_PATH="/usr/lib/x86_64-linux-gnu/dri:$SNAP/usr/lib/x86_64-linux-gnu/dri"
+      export LIBVA_DRIVERS_PATH="/usr/lib/x86_64-linux-gnu/dri:$SNAP/usr/lib/x86_64-linux-gnu/dri"
       export __EGL_VENDOR_LIBRARY_DIRS="/usr/share/glvnd/egl_vendor.d:$SNAP/usr/share/glvnd/egl_vendor.d"
-      
+
       # PipeWire - use snap's plugins and config, connect to host daemon
       export PIPEWIRE_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR"
       export SPA_PLUGIN_DIR="$SNAP/usr/lib/x86_64-linux-gnu/spa-0.2"
       export PIPEWIRE_MODULE_DIR="$SNAP/usr/lib/x86_64-linux-gnu/pipewire-0.3"
       export PIPEWIRE_CONFIG_DIR="$SNAP/usr/share/pipewire"
-      
-      # D-Bus for Portal communication
+
+      # D-Bus for Portal & panel integration communication
       export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$REAL_XDG_RUNTIME_DIR/bus}"
-      
+
       # LD_LIBRARY_PATH for snap libraries
       export LD_LIBRARY_PATH="$SNAP/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
-      
-      # Run the actual binary
+
       exec "$SNAP/bin/region-to-share-bin" "$@"
       WRAPPER_EOF
       chmod +x $CRAFT_PART_INSTALL/bin/region-to-share-wrapper
