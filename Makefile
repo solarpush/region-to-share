@@ -3,6 +3,7 @@ MANIFEST_LOCAL  := $(APP_ID).local.yml
 MANIFEST_DEPLOY := $(APP_ID).yml
 BUILDDIR        := build-flatpak
 VERSION         := 3.0.0
+FLATPAK_BUILDER := $(shell command -v flatpak-builder 2>/dev/null || echo "flatpak run org.flatpak.Builder")
 
 .PHONY: help deps cargo-sources build install run clean uninstall validate lint \
         build-native test package-kde package-gnome install-kde install-gnome doctor
@@ -58,22 +59,26 @@ cargo-sources: ## Régénère cargo-sources.json depuis Cargo.lock
 	flatpak-cargo-generator Cargo.lock -o cargo-sources.json
 
 build: ## Build Flatpak local sans installer
-	flatpak-builder --force-clean $(BUILDDIR) $(MANIFEST_LOCAL)
+	$(FLATPAK_BUILDER) --force-clean $(BUILDDIR) $(MANIFEST_LOCAL)
+	@rm -rf .flatpak-builder/build
 
 install: ## Build + installe Flatpak en mode user
-	flatpak-builder --force-clean --user --install $(BUILDDIR) $(MANIFEST_LOCAL)
+	$(FLATPAK_BUILDER) --force-clean --user --install $(BUILDDIR) $(MANIFEST_LOCAL)
+	@rm -rf .flatpak-builder/build
 
 build-deploy: ## Build avec le manifest de déploiement Flathub
-	flatpak-builder --force-clean $(BUILDDIR) $(MANIFEST_DEPLOY)
+	$(FLATPAK_BUILDER) --force-clean $(BUILDDIR) $(MANIFEST_DEPLOY)
+	@rm -rf .flatpak-builder/build
 
 install-deploy: ## Build + install avec le manifest de déploiement Flathub
-	flatpak-builder --force-clean --user --install $(BUILDDIR) $(MANIFEST_DEPLOY)
+	$(FLATPAK_BUILDER) --force-clean --user --install $(BUILDDIR) $(MANIFEST_DEPLOY)
+	@rm -rf .flatpak-builder/build
 
 run: ## Lance l'app Flatpak installée
 	flatpak run $(APP_ID)
 
 run-build: build ## Lance directement depuis le builddir local
-	flatpak-builder --run $(BUILDDIR) $(MANIFEST_LOCAL) region-to-share
+	$(FLATPAK_BUILDER) --run $(BUILDDIR) $(MANIFEST_LOCAL) region-to-share
 
 validate: ## Valide le fichier metainfo avec appstreamcli
 	appstreamcli validate --pedantic $(APP_ID).metainfo.xml
