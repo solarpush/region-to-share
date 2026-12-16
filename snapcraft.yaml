@@ -35,18 +35,14 @@ platforms:
   amd64:
     build-on: [amd64]
 
-slots:
-  dbus-svc:
-    interface: dbus
-    bus: session
-    name: io.github.solarpush.RegionToShare
+# Note: Custom `interface: dbus` slots trigger a manual human review block on Snapcraft Store
+# (`declaration-snap-v2_slots_installation`). Inside Snap confinement, single-instance & CLI/panel
+# IPC work automatically over the Unix domain socket (`$XDG_RUNTIME_DIR/region-to-share.sock`).
 
 apps:
   region-to-share:
     command: bin/region-to-share-wrapper
     desktop: usr/share/applications/region-to-share.desktop
-    slots:
-      - dbus-svc
     plugs:
       - desktop
       - desktop-legacy

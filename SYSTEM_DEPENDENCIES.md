@@ -104,7 +104,7 @@ Uses `org.freedesktop.Platform//25.08` (which includes PipeWire client libraries
 sudo snap install region-to-share
 ```
 
-Bundles all X11/Wayland/PipeWire client libraries, `ffmpeg`, VA-API libraries, `wl-clipboard`, `xclip`, and desktop integrations. Configured plugs: `desktop`, `desktop-legacy`, `wayland`, `x11`, `opengl`, `screen-inhibit-control`, `audio-playback`, `audio-record`, `camera`, `home`, `unity7`, `gsettings`, plus session D-Bus slot `io.github.solarpush.RegionToShare`.
+Bundles all X11/Wayland/PipeWire client libraries, `ffmpeg`, VA-API libraries, `wl-clipboard`, `xclip`, and desktop integrations. Configured plugs: `desktop`, `desktop-legacy`, `wayland`, `x11`, `opengl`, `screen-inhibit-control`, `audio-playback`, `audio-record`, `camera`, `home`, `unity7`, `gsettings` (all standard Snap Store plugs passing automated store review).
 
 ---
 
