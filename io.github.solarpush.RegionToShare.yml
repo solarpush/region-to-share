@@ -71,5 +71,5 @@ modules:
       - type: git
         url: https://github.com/solarpush/region-to-share
         tag: v3.0.0
-        commit: d9b5e1c25555247df8b629765018d755c9acdba9
+        commit: 8d9ba3ce61b1e5b9d8479a41825fb305626f2f3a
       - cargo-sources.json

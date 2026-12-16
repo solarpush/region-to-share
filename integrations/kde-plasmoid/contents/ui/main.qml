@@ -34,34 +34,48 @@ PlasmoidItem {
             ? i18n("Recording live (%1)", formatDuration(elapsedSeconds))
             : (isActive ? i18n("Sharing region (%1 FPS)", Math.round(currentFps)) : i18n("Click to share or record a screen region")))
 
-    // Async command bridge to Region to Share D-Bus service / CLI
+    // Async command bridge to Region to Share D-Bus service (`io.github.solarpush.RegionToShare`)
     Plasma5Support.DataSource {
         id: runner
         engine: "executable"
         connectedSources: []
 
         onNewData: function(sourceName, data) {
-            if (sourceName === statusCmd && data["exit code"] === 0) {
-                try {
-                    var snap = JSON.parse(data["stdout"]);
-                    root.sessionState = snap.state || "idle";
-                    root.elapsedSeconds = snap.elapsed_seconds || 0;
-                    root.bytesWritten = snap.bytes_written || 0;
-                    root.currentFps = snap.current_fps || 0;
-                    root.virtualCamActive = !!snap.virtual_cam_active;
-                    root.outputFile = snap.output_file || "";
-                    root.presetsList = snap.presets || [];
-                } catch (e) {
-                    // Ignore transient partial output
+            if (sourceName === statusCmd) {
+                if (data["exit code"] === 0) {
+                    try {
+                        var raw = (data["stdout"] || "").trim();
+                        var parsed = JSON.parse(raw);
+                        var snap = (parsed && parsed.type === "s" && parsed.data && parsed.data.length > 0)
+                            ? JSON.parse(parsed.data[0])
+                            : parsed;
+                        root.sessionState = snap.state || "idle";
+                        root.elapsedSeconds = snap.elapsed_seconds || 0;
+                        root.bytesWritten = snap.bytes_written || 0;
+                        root.currentFps = snap.current_fps || 0;
+                        root.virtualCamActive = !!snap.virtual_cam_active;
+                        root.outputFile = snap.output_file || "";
+                        root.presetsList = snap.presets || [];
+                    } catch (e) {
+                        // Ignore transient partial output
+                    }
+                } else {
+                    root.sessionState = "idle";
                 }
             }
             disconnectSource(sourceName);
         }
     }
 
-    readonly property string statusCmd: "region-to-share status --json"
+    readonly property string statusCmd: "busctl --user --json=short call io.github.solarpush.RegionToShare /io/github/solarpush/RegionToShare io.github.solarpush.RegionToShare1 GetStatusJson"
 
     function execCmd(cmd) {
+        if (cmd === statusCmd && runner.connectedSources.indexOf(cmd) !== -1) {
+            return;
+        }
+        if (cmd !== statusCmd && runner.connectedSources.indexOf(cmd) !== -1) {
+            runner.disconnectSource(cmd);
+        }
         runner.connectSource(cmd);
     }
 

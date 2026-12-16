@@ -1,0 +1,191 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing Git tag to build & release (e.g. v3.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-binary-and-extensions:
+    name: Build Linux Binary, KDE Plasmoid & GNOME Extension
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Extract version from tag
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libclang-dev \
+            clang \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libdbus-1-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libglib2.0-bin \
+            zip
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build optimized release binary
+        run: cargo build --release --locked -p region-cli
+
+      - name: Package KDE Plasma 6 Plasmoid & GNOME Shell Extension
+        run: make package-kde package-gnome VERSION="${{ steps.meta.outputs.version }}"
+
+      - name: Assemble release archives
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          STAGE_DIR="region-to-share-${VERSION}-linux-x86_64"
+          mkdir -p release-out "${STAGE_DIR}"
+
+          # 1. Standalone binary
+          cp target/release/region-to-share "release-out/region-to-share-${VERSION}-linux-x86_64"
+          chmod +x "release-out/region-to-share-${VERSION}-linux-x86_64"
+
+          # 2. Full Linux tarball (binary + desktop/AppStream metadata + icons + integrations)
+          cp target/release/region-to-share "${STAGE_DIR}/region-to-share"
+          chmod +x "${STAGE_DIR}/region-to-share"
+          cp LICENSE README.md BUILD.md \
+             io.github.solarpush.RegionToShare.desktop \
+             io.github.solarpush.RegionToShare.metainfo.xml \
+             "${STAGE_DIR}/"
+          cp -r images integrations "${STAGE_DIR}/"
+          tar -czf "release-out/${STAGE_DIR}.tar.gz" "${STAGE_DIR}"
+          rm -rf "${STAGE_DIR}"
+
+          # 3. KDE Plasma 6 Plasmoid & GNOME Shell Extension
+          cp "dist/org.kde.plasma.regiontoshare-${VERSION}.plasmoid" release-out/
+          cp "dist/region-to-share@solarpush.github.io-${VERSION}.shell-extension.zip" release-out/
+
+          ls -lh release-out/
+
+      - name: Upload binary & desktop extension artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-and-extensions
+          path: release-out/*
+          if-no-files-found: error
+
+  build-snap:
+    name: Build Snap Package (core24)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Extract version & sync snapcraft.yaml
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          sed -i "s/^version:.*/version: '${VERSION}'/" snapcraft.yaml
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Pack Snap package via Canonical snapcraft:9_core24
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          docker run --rm \
+            -v "$PWD":/project \
+            ghcr.io/canonical/snapcraft:9_core24 pack
+          ls -lh "region-to-share_${VERSION}_amd64.snap"
+
+      - name: Upload Snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snap-package
+          path: '*.snap'
+          if-no-files-found: error
+
+      - name: Publish to Snap Store (optional, if SNAPCRAFT_STORE_CREDENTIALS is set)
+        if: ${{ env.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          SNAP_CHANNEL: ${{ vars.SNAP_RELEASE_CHANNEL || 'beta' }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          docker run --rm \
+            -e SNAPCRAFT_STORE_CREDENTIALS="$SNAPCRAFT_STORE_CREDENTIALS" \
+            -v "$PWD":/project \
+            ghcr.io/canonical/snapcraft:9_core24 \
+            upload --release="$SNAP_CHANNEL" "region-to-share_${VERSION}_amd64.snap"
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-binary-and-extensions, build-snap]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Compute release metadata
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [[ "${TAG}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Region to Share ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          files: release-assets/*

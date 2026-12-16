@@ -50,6 +50,10 @@ struct Cli {
     #[arg(long, hide = true)]
     direct_gui: bool,
 
+    /// Internal flag used by `region-to-share daemon` to open the Settings screen directly
+    #[arg(long, hide = true)]
+    open_settings: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -116,6 +120,9 @@ enum Commands {
         /// Also show the clean mirror window while recording live
         #[arg(long)]
         also_share: bool,
+        /// Force GUI / floating HUD pill mode (used by KDE/GNOME panel integrations)
+        #[arg(long)]
+        gui: bool,
         /// Force pure headless CLI mode (no GUI window)
         #[arg(long)]
         headless: bool,
@@ -372,10 +379,20 @@ fn main() {
                     region_ipc::socket::send_socket_command(&IpcCommand::GetStatus),
                     Ok(IpcResponse::Status(ref s)) if s.backend_name != "daemon"
                 );
-            if existing_gui && region_ipc::socket::send_socket_command(&IpcCommand::Raise).is_ok() {
+            let forward_cmd = if cli.open_settings {
+                IpcCommand::OpenSettings
+            } else {
+                IpcCommand::Raise
+            };
+            let initial_intent = if cli.open_settings {
+                LaunchIntent::OpenSettings
+            } else {
+                LaunchIntent::QuickHub
+            };
+            if existing_gui && region_ipc::socket::send_socket_command(&forward_cmd).is_ok() {
                 info!("Raised existing Region to Share instance.");
                 0
-            } else if let Err(e) = run_gui(runtime, store, LaunchIntent::QuickHub) {
+            } else if let Err(e) = run_gui(runtime, store, initial_intent) {
                 error!("GUI error: {e}");
                 1
             } else {
@@ -430,6 +447,7 @@ fn main() {
             duration,
             delay,
             also_share,
+            gui,
             headless,
         }) => {
             if let Some(f) = fps {
@@ -463,9 +481,10 @@ fn main() {
             let use_native_portal = native_portal
                 || store.config.portal.selection_strategy == PortalSelectionStrategy::NativeDirect;
 
-            let run_headless = headless
-                || (!also_share && (resolved.is_some() || use_native_portal))
-                || matches!(output.as_deref(), Some("-"));
+            let run_headless = !gui
+                && (headless
+                    || (!also_share && (resolved.is_some() || use_native_portal))
+                    || matches!(output.as_deref(), Some("-")));
 
             if run_headless {
                 let res = runtime.block_on(run_headless_record(
@@ -908,33 +927,37 @@ async fn run_headless_snapshot(
     Ok(path)
 }
 
+fn presets_for_dbus(store: &ConfigStore) -> Vec<region_ipc::PresetDbusItem> {
+    store
+        .config
+        .presets
+        .iter()
+        .map(|p| region_ipc::PresetDbusItem {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            x: p.region.x,
+            y: p.region.y,
+            width: p.region.width,
+            height: p.region.height,
+        })
+        .collect()
+}
+
 /// Lightweight background D-Bus daemon spawned by systemd or D-Bus activation.
-/// Dispatches GUI/recording actions triggered from the KDE Plasma 6 Plasmoid or GNOME Shell Extension.
+/// Dispatches GUI/recording actions triggered from the KDE Plasma 6 Plasmoid or GNOME Shell Extension,
+/// and yields primary D-Bus ownership seamlessly to the interactive GUI while a session is active.
 async fn run_daemon(store: ConfigStore) -> Result<(), String> {
     let shared_status = Arc::new(RwLock::new(SessionStatusSnapshot {
         state: SessionStateKind::Idle,
         backend_name: "daemon".into(),
-        presets: store
-            .config
-            .presets
-            .iter()
-            .map(|p| region_ipc::PresetDbusItem {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                x: p.region.x,
-                y: p.region.y,
-                width: p.region.width,
-                height: p.region.height,
-            })
-            .collect(),
+        presets: presets_for_dbus(&store),
         ..Default::default()
     }));
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<IpcCommand>();
-    region_ipc::socket::spawn_socket_server(tx.clone(), Arc::clone(&shared_status), None);
 
     #[cfg(target_os = "linux")]
-    let _dbus = region_ipc::DbusServiceHandle::start(
+    let dbus = region_ipc::DbusServiceHandle::start_daemon(
         Arc::clone(&shared_status),
         tx.clone(),
         Arc::new(|| {}),
@@ -945,74 +968,128 @@ async fn run_daemon(store: ConfigStore) -> Result<(), String> {
     info!("Region to Share D-Bus daemon active (io.github.solarpush.RegionToShare).");
 
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("region-to-share"));
-    while let Some(cmd) = rx.recv().await {
-        match cmd {
-            IpcCommand::Raise => {
-                let _ = std::process::Command::new(&exe).arg("--direct-gui").spawn();
+    let mut active_child: Option<tokio::process::Child> = None;
+
+    loop {
+        tokio::select! {
+            _ = async {
+                if let Some(ref mut ch) = active_child {
+                    let _ = ch.wait().await;
+                }
+            }, if active_child.is_some() => {
+                active_child = None;
+                let fresh = ConfigStore::load_default();
+                {
+                    let mut st = shared_status.write();
+                    st.state = SessionStateKind::Idle;
+                    st.presets = presets_for_dbus(&fresh);
+                }
+                #[cfg(target_os = "linux")]
+                dbus.ensure_daemon_name().await;
             }
-            IpcCommand::StartShare {
-                native_portal,
-                preset_or_region,
-                virtual_cam,
-            } => {
-                let mut c = std::process::Command::new(&exe);
-                c.arg("share");
-                if native_portal {
-                    c.arg("--native-portal");
+
+            maybe_cmd = rx.recv() => {
+                let Some(cmd) = maybe_cmd else {
+                    break;
+                };
+
+                // If an interactive GUI instance is already listening on the Unix socket,
+                // forward the command directly instead of spawning a duplicate window.
+                let has_live_gui = matches!(
+                    region_ipc::socket::send_socket_command(&IpcCommand::GetStatus),
+                    Ok(IpcResponse::Status(ref s)) if s.backend_name != "daemon"
+                );
+                if has_live_gui && region_ipc::socket::send_socket_command(&cmd).is_ok() {
+                    continue;
                 }
-                if virtual_cam {
-                    c.arg("--virtual-cam");
-                }
-                if let Some(target) = preset_or_region {
-                    if target.parse::<Rectangle>().is_ok() {
-                        c.args(["--region", &target]);
-                    } else {
-                        c.args(["--preset", &target]);
+
+                // Prevent double-spawning while a freshly launched child GUI is still initializing.
+                if let Some(ref mut ch) = active_child {
+                    match ch.try_wait() {
+                        Ok(None) => continue,
+                        _ => active_child = None,
                     }
                 }
-                let _ = c.spawn();
-            }
-            IpcCommand::StartRecord {
-                native_portal,
-                preset_or_region,
-                output_path,
-                also_share,
-            } => {
-                let mut c = std::process::Command::new(&exe);
-                c.arg("record");
-                if native_portal {
-                    c.arg("--native-portal");
-                }
-                if also_share {
-                    c.arg("--also-share");
-                }
-                if let Some(out) = output_path {
-                    c.args(["-o", &out]);
-                }
-                if let Some(target) = preset_or_region {
-                    if target.parse::<Rectangle>().is_ok() {
-                        c.args(["--region", &target]);
-                    } else {
-                        c.args(["--preset", &target]);
+
+                match cmd {
+                    IpcCommand::Raise => {
+                        let mut c = tokio::process::Command::new(&exe);
+                        c.arg("--direct-gui");
+                        active_child = c.spawn().ok();
                     }
+                    IpcCommand::OpenSettings => {
+                        let mut c = tokio::process::Command::new(&exe);
+                        c.args(["--direct-gui", "--open-settings"]);
+                        active_child = c.spawn().ok();
+                    }
+                    IpcCommand::StartShare {
+                        native_portal,
+                        preset_or_region,
+                        virtual_cam,
+                    } => {
+                        let mut c = tokio::process::Command::new(&exe);
+                        c.arg("share");
+                        if native_portal {
+                            c.arg("--native-portal");
+                        }
+                        if virtual_cam {
+                            c.arg("--virtual-cam");
+                        }
+                        if let Some(target) = preset_or_region {
+                            if target.parse::<Rectangle>().is_ok() {
+                                c.args(["--region", &target]);
+                            } else {
+                                c.args(["--preset", &target]);
+                            }
+                        }
+                        shared_status.write().state = SessionStateKind::Selecting;
+                        active_child = c.spawn().ok();
+                    }
+                    IpcCommand::StartRecord {
+                        native_portal,
+                        preset_or_region,
+                        output_path,
+                        also_share,
+                    } => {
+                        let mut c = tokio::process::Command::new(&exe);
+                        c.args(["record", "--gui"]);
+                        if native_portal {
+                            c.arg("--native-portal");
+                        }
+                        if also_share {
+                            c.arg("--also-share");
+                        }
+                        if let Some(out) = output_path {
+                            c.args(["-o", &out]);
+                        }
+                        if let Some(target) = preset_or_region {
+                            if target.parse::<Rectangle>().is_ok() {
+                                c.args(["--region", &target]);
+                            } else {
+                                c.args(["--preset", &target]);
+                            }
+                        }
+                        shared_status.write().state = SessionStateKind::Selecting;
+                        active_child = c.spawn().ok();
+                    }
+                    IpcCommand::TakeSnapshot {
+                        to_clipboard,
+                        output_path,
+                    } => {
+                        let mut c = tokio::process::Command::new(&exe);
+                        c.arg("snapshot");
+                        if !to_clipboard {
+                            c.arg("--clipboard=false");
+                        }
+                        if let Some(out) = output_path {
+                            c.args(["-o", &out]);
+                        }
+                        shared_status.write().state = SessionStateKind::Selecting;
+                        active_child = c.spawn().ok();
+                    }
+                    _ => {}
                 }
-                let _ = c.spawn();
             }
-            IpcCommand::TakeSnapshot {
-                to_clipboard,
-                output_path,
-            } => {
-                let mut c = std::process::Command::new(&exe);
-                c.arg("snapshot");
-                if !to_clipboard {
-                    c.arg("--clipboard=false");
-                }
-                if let Some(out) = output_path {
-                    c.args(["-o", &out]);
-                }
-                let _ = c.spawn();
-            }
-            _ => {}
         }
     }
     Ok(())

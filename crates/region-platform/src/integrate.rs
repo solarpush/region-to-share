@@ -98,12 +98,20 @@ pub fn install_kde() -> Result<String, String> {
         .output();
 
     match output {
-        Ok(out) if out.status.success() => Ok(format!(
-            "✓ KDE Plasma 6 Plasmoid installed ({PLASMOID_ID}).\n  \
-             Add it to your panel: Right-click Panel -> Add Widgets -> 'Region to Share'.\n  \
-             Quick test window   : plasmoidviewer -a {}",
-            src.display()
-        )),
+        Ok(out) if out.status.success() => {
+            let reload_tip = if already {
+                "\n  Reload panel QML    : systemctl --user restart plasma-plasmashell.service"
+            } else {
+                ""
+            };
+            Ok(format!(
+                "✓ KDE Plasma 6 Plasmoid {} ({PLASMOID_ID}).\n  \
+                 Add it to your panel: Right-click Panel -> Add Widgets -> 'Region to Share'.\n  \
+                 Quick test window   : plasmoidviewer -a {}{reload_tip}",
+                if already { "updated" } else { "installed" },
+                src.display()
+            ))
+        }
         Ok(out) => {
             let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
             if stderr.is_empty() {
@@ -207,7 +215,10 @@ pub fn install_dbus_and_systemd() -> Result<String, String> {
     let _ = std::fs::create_dir_all(&dbus_dir);
     let dbus_file = dbus_dir.join("io.github.solarpush.RegionToShare.service");
     let dbus_content = format!(
-        "[D-BUS Service]\nName=io.github.solarpush.RegionToShare\nExec={daemon_exec}\n"
+        "[D-BUS Service]\n\
+         Name=io.github.solarpush.RegionToShare\n\
+         Exec={daemon_exec}\n\
+         SystemdService=region-to-share.service\n"
     );
     std::fs::write(&dbus_file, dbus_content)
         .map_err(|e| format!("Failed to write D-Bus service file: {e}"))?;
@@ -223,9 +234,9 @@ pub fn install_dbus_and_systemd() -> Result<String, String> {
          PartOf=graphical-session.target\n\
          After=graphical-session.target\n\n\
          [Service]\n\
-         Type=dbus\n\
-         BusName=io.github.solarpush.RegionToShare\n\
+         Type=simple\n\
          ExecStart={daemon_exec}\n\
+         KillMode=process\n\
          Restart=on-failure\n\n\
          [Install]\n\
          WantedBy=graphical-session.target\n"
@@ -233,8 +244,60 @@ pub fn install_dbus_and_systemd() -> Result<String, String> {
     std::fs::write(&unit_file, unit_content)
         .map_err(|e| format!("Failed to write systemd user unit: {e}"))?;
 
+    // Reload systemd user manager and D-Bus broker/daemon immediately so newly created
+    // `.service` files are activatable right away without logging out.
+    let _ = Command::new("systemctl")
+        .args(["--user", "daemon-reload"])
+        .status();
+    let _ = Command::new("systemctl")
+        .args(["--user", "reset-failed", "region-to-share.service"])
+        .status();
+
+    let reloaded_busctl = Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ReloadConfig",
+        ])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !reloaded_busctl {
+        let _ = Command::new("dbus-send")
+            .args([
+                "--session",
+                "--type=method_call",
+                "--dest=org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus.ReloadConfig",
+            ])
+            .status();
+    }
+
+    // Hot-swap any running idle daemon to the freshly installed binary, and pre-activate
+    // the D-Bus service if no active GUI/daemon currently owns the bus name.
+    let _ = Command::new("systemctl")
+        .args(["--user", "try-restart", "region-to-share.service"])
+        .status();
+    let _ = Command::new("busctl")
+        .args([
+            "--user",
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "StartServiceByName",
+            "su",
+            "io.github.solarpush.RegionToShare",
+            "0",
+        ])
+        .status();
+
     Ok(format!(
-        "✓ Installed D-Bus service at {}\n✓ Installed systemd user unit at {}",
+        "✓ Installed & reloaded D-Bus service at {}\n✓ Installed systemd user unit at {}",
         dbus_file.display(),
         unit_file.display()
     ))

@@ -2,11 +2,15 @@ APP_ID          := io.github.solarpush.RegionToShare
 MANIFEST_LOCAL  := $(APP_ID).local.yml
 MANIFEST_DEPLOY := $(APP_ID).yml
 BUILDDIR        := build-flatpak
-VERSION         := 3.0.0
-FLATPAK_BUILDER := $(shell command -v flatpak-builder 2>/dev/null || echo "flatpak run org.flatpak.Builder")
+VERSION         ?= 3.0.0
+FLATPAK_BUILDER   := $(shell command -v flatpak-builder 2>/dev/null || echo "flatpak run org.flatpak.Builder")
+CONTAINER_RUNTIME := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || echo "podman")
+SNAP_BUILDDIR     := /tmp/region-to-share-snap-build
+SNAP_IMAGE        := ghcr.io/canonical/snapcraft:9_core24
+SNAP_TTY          := $(shell [ -t 0 ] && echo "-it")
 
 .PHONY: help deps cargo-sources build install run clean uninstall validate lint \
-        build-native test package-kde package-gnome install-kde install-gnome doctor
+        build-native test package-kde package-gnome package-snap install-kde install-gnome doctor
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -43,6 +47,32 @@ install-kde: ## Installe le Plasmoid KDE Plasma 6 + service D-Bus localement
 
 install-gnome: ## Installe l'extension GNOME Shell + service D-Bus localement
 	cargo run -p region-cli -- integrate install-gnome
+
+# ── Snap (core24) ──────────────────────────────────────────────────────────────
+
+package-snap: ## Construit le paquet .snap (core24) dans dist/ via Podman/Docker
+	rm -rf $(SNAP_BUILDDIR) 2>/dev/null || $(CONTAINER_RUNTIME) unshare rm -rf $(SNAP_BUILDDIR)
+	mkdir -p $(SNAP_BUILDDIR) dist
+	rsync -a \
+		--exclude='/target' \
+		--exclude='/.git' \
+		--exclude='/.flatpak-builder' \
+		--exclude='/$(BUILDDIR)' \
+		--exclude='/dist' \
+		--exclude='/videos' \
+		--exclude='/parts' \
+		--exclude='/stage' \
+		--exclude='/prime' \
+		--exclude='/*.snap' \
+		./ $(SNAP_BUILDDIR)/
+	sed -i "s/^version:.*/version: '$(VERSION)'/" $(SNAP_BUILDDIR)/snapcraft.yaml
+	$(CONTAINER_RUNTIME) run --rm $(SNAP_TTY) \
+		--security-opt label=disable \
+		-v $(SNAP_BUILDDIR):/project \
+		$(SNAP_IMAGE) pack
+	cp -f $(SNAP_BUILDDIR)/region-to-share_$(VERSION)_amd64.snap dist/
+	rm -rf $(SNAP_BUILDDIR) 2>/dev/null || $(CONTAINER_RUNTIME) unshare rm -rf $(SNAP_BUILDDIR)
+	@echo "✓ Created dist/region-to-share_$(VERSION)_amd64.snap"
 
 # ── Flatpak ────────────────────────────────────────────────────────────────────
 
@@ -86,8 +116,9 @@ validate: ## Valide le fichier metainfo avec appstreamcli
 lint: ## Vérifie le manifest de déploiement avec flatpak-builder-lint
 	flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest $(MANIFEST_DEPLOY)
 
-clean: ## Supprime builddir, cache Flatpak et dist/
+clean: ## Supprime builddir, cache Flatpak, build Snap temporaire et dist/
 	rm -rf $(BUILDDIR) .flatpak-builder dist
+	rm -rf $(SNAP_BUILDDIR) 2>/dev/null || $(CONTAINER_RUNTIME) unshare rm -rf $(SNAP_BUILDDIR) || true
 
 uninstall: ## Désinstalle l'app Flatpak
 	flatpak uninstall --user -y $(APP_ID)

@@ -64,17 +64,14 @@ apps:
 
 parts:
   region-to-share:
-    plugin: rust
+    plugin: nil
     source: .
     source-type: local
-    rust-channel: stable
-    rust-path:
-      - crates/region-cli
-    rust-features: []
     build-packages:
-      # Rust build tools
-      - cargo
-      - rustc
+      # Build & official Rustup bootstrap tools
+      - build-essential
+      - curl
+      - ca-certificates
       - pkg-config
       # For bindgen (PipeWire bindings)
       - libclang-dev
@@ -155,26 +152,31 @@ parts:
       - adwaita-icon-theme
       # Locale data (needed for proper locale detection in strict confinement)
       - locales
-    override-build: |
+    override-pull: |
       craftctl default
+      # Snapcraft ignores .snapignore; strip any host build/git artifacts
+      rm -rf target .git .flatpak-builder build-flatpak dist videos
+    override-build: |
+      # Bootstrap official Rust stable toolchain cleanly inside the build dir
+      # (avoids Debian/Ubuntu apt rustup self-update bug and skips rust-docs/clippy/rustfmt)
+      export CARGO_HOME="$CRAFT_PART_BUILD/.cargo"
+      export RUSTUP_HOME="$CRAFT_PART_BUILD/.rustup"
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+        sh -s -- -y --default-toolchain stable --profile minimal --no-modify-path
+      export PATH="$CARGO_HOME/bin:$PATH"
 
-      mkdir -p $CRAFT_PART_INSTALL/bin
+      cargo build --release --locked \
+        --manifest-path "$CRAFT_PART_SRC/Cargo.toml" \
+        --target-dir "$CRAFT_PART_BUILD/target" \
+        -p region-cli
 
-      # Locate the compiled release binary from the workspace target dir or cargo install bin
-      if [ -f target/release/region-to-share ]; then
-        cp target/release/region-to-share $CRAFT_PART_INSTALL/bin/region-to-share-bin
-      elif [ -f $CRAFT_PART_INSTALL/bin/region-to-share ]; then
-        mv $CRAFT_PART_INSTALL/bin/region-to-share $CRAFT_PART_INSTALL/bin/region-to-share-bin
-      else
-        echo "ERROR: region-to-share binary not found!"
-        exit 1
-      fi
-
-      chmod +x $CRAFT_PART_INSTALL/bin/region-to-share-bin
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      cp "$CRAFT_PART_BUILD/target/release/region-to-share" "$CRAFT_PART_INSTALL/bin/region-to-share-bin"
+      chmod +x "$CRAFT_PART_INSTALL/bin/region-to-share-bin"
 
       # Bundle desktop panel integrations (KDE Plasma 6 Plasmoid & GNOME Shell Extension)
-      mkdir -p $CRAFT_PART_INSTALL/usr/share/region-to-share
-      cp -r integrations $CRAFT_PART_INSTALL/usr/share/region-to-share/integrations
+      mkdir -p "$CRAFT_PART_INSTALL/usr/share/region-to-share"
+      cp -r "$CRAFT_PART_SRC/integrations" "$CRAFT_PART_INSTALL/usr/share/region-to-share/integrations"
 
       # Create wrapper script that sets up display, PipeWire, VA-API, and D-Bus environment
       cat > $CRAFT_PART_INSTALL/bin/region-to-share-wrapper << 'WRAPPER_EOF'
@@ -258,6 +260,9 @@ parts:
     plugin: dump
     source: .
     source-type: local
+    override-pull: |
+      craftctl default
+      rm -rf target .git .flatpak-builder build-flatpak dist videos
     organize:
       region-to-share.desktop: usr/share/applications/region-to-share.desktop
       images/region-to-share-64.png: usr/share/icons/hicolor/64x64/apps/region-to-share.png
