@@ -1097,7 +1097,7 @@ async fn run_daemon(store: ConfigStore) -> Result<(), String> {
 
 #[derive(Serialize)]
 struct DoctorReport {
-    version: &'static str,
+    version: String,
     display_server: DisplayServer,
     desktop_environment: DesktopEnvironment,
     package_format: PackageFormat,
@@ -1121,7 +1121,7 @@ async fn run_doctor(store: &ConfigStore, json: bool) {
     let (kde_ok, gnome_ok) = integrate::check_installed();
 
     let report = DoctorReport {
-        version: env!("CARGO_PKG_VERSION"),
+        version: region_platform::app_version(),
         display_server: DisplayServer::detect(),
         desktop_environment: DesktopEnvironment::detect(),
         package_format: PackageFormat::detect(),
@@ -1213,12 +1213,36 @@ async fn run_doctor(store: &ConfigStore, json: bool) {
                 "not loaded (PipeWire Video/Source only; install v4l2loopback for zero-flag Chrome/Meet)".into()
             })
     );
-    println!(
-        "  KDE Plasma 6 Plasmoid : {}",
-        if report.kde_plasmoid_installed { "installed" } else { "not installed (run `region-to-share integrate install-kde`)" }
-    );
-    println!(
-        "  GNOME Shell Extension : {}",
-        if report.gnome_extension_installed { "installed" } else { "not installed (run `region-to-share integrate install-gnome`)" }
-    );
+    match report.package_format {
+        PackageFormat::Native => {
+            println!(
+                "  KDE Plasma 6 Plasmoid : {}",
+                if report.kde_plasmoid_installed {
+                    "installed"
+                } else {
+                    "not installed (run `region-to-share integrate install-kde`)"
+                }
+            );
+            println!(
+                "  GNOME Shell Extension : {}",
+                if report.gnome_extension_installed {
+                    "installed"
+                } else {
+                    "not installed (run `region-to-share integrate install-gnome`)"
+                }
+            );
+        }
+        PackageFormat::Flatpak => {
+            println!(
+                "  Desktop Extensions    : host install required for Flatpak ({})",
+                region_platform::integrate::DOCS_FLATPAK_INTEGRATIONS_URL
+            );
+        }
+        PackageFormat::Snap => {
+            println!(
+                "  Desktop Extensions    : unavailable in strict Snap confinement ({})",
+                region_platform::integrate::DOCS_SNAP_LIMITATIONS_URL
+            );
+        }
+    }
 }

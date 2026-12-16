@@ -123,9 +123,12 @@ modules:
           - .git
           - .flatpak-builder
           - build-flatpak
+          - flatpak-repo
           - builddir
           - target
           - dist
+          - site
+          - videos
       - cargo-sources.json
 
 # ─────────────────────────────────────────────────────────────────────────────

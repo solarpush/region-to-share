@@ -27,11 +27,12 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref_name }}
 
-      - name: Extract version from tag
+      - name: Extract version & synchronize workspace manifests
         id: meta
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION="${TAG#v}"
+          python3 scripts/set-version.py "${TAG}"
+          VERSION="$(python3 scripts/set-version.py --print-version "${TAG}")"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -116,12 +117,12 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref_name }}
 
-      - name: Extract version & sync snapcraft.yaml
+      - name: Extract version & synchronize workspace manifests
         id: meta
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION="${TAG#v}"
-          sed -i "s/^version:.*/version: '${VERSION}'/" snapcraft.yaml
+          python3 scripts/set-version.py "${TAG}"
+          VERSION="$(python3 scripts/set-version.py --print-version "${TAG}")"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -153,9 +154,53 @@ jobs:
             ghcr.io/canonical/snapcraft:9_core24 \
             upload --release="$SNAP_CHANNEL" "region-to-share_${VERSION}_amd64.snap"
 
+  build-flatpak:
+    name: Build Flatpak Bundle (.flatpak)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Extract version & synchronize workspace manifests
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          python3 scripts/set-version.py "${TAG}"
+          VERSION="$(python3 scripts/set-version.py --print-version "${TAG}")"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Flatpak & Freedesktop SDK 25.08
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.freedesktop.Platform//25.08 \
+            org.freedesktop.Sdk//25.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//25.08 \
+            org.freedesktop.Sdk.Extension.llvm20//25.08
+
+      - name: Build & bundle .flatpak
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          flatpak-builder --user --force-clean --repo=flatpak-repo build-flatpak io.github.solarpush.RegionToShare.local.yml
+          flatpak build-bundle flatpak-repo "region-to-share-${VERSION}-x86_64.flatpak" io.github.solarpush.RegionToShare \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+          ls -lh "region-to-share-${VERSION}-x86_64.flatpak"
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-bundle
+          path: '*.flatpak'
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-binary-and-extensions, build-snap]
+    needs: [build-binary-and-extensions, build-snap, build-flatpak]
     runs-on: ubuntu-24.04
     steps:
       - name: Compute release metadata

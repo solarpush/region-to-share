@@ -7,6 +7,12 @@
 **Share, record live, or stream any region of your screen** — Native Rust suite for Linux (Wayland & X11) with KDE Plasma 6 Plasmoid, GNOME Shell Extension, PipeWire Virtual Camera, and cross-platform foundations for macOS & Windows.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Website & Install Guide](https://img.shields.io/badge/Website-Install%20%26%20Extensions%20Guide-5B8CFF)](https://solarpush.github.io/region-to-share/)
+
+> **Documentation & Installation Guide (EN / FR):** [**solarpush.github.io/region-to-share**](https://solarpush.github.io/region-to-share/)
+> - [Package Comparison (Native vs Flatpak vs Snap)](https://solarpush.github.io/region-to-share/#comparison)
+> - [KDE Plasma 6 Plasmoid & GNOME Shell Extension Setup](https://solarpush.github.io/region-to-share/#integrations)
+> - [Flatpak Host Extension Bridge](https://solarpush.github.io/region-to-share/#flatpak-extensions) · [Snap Strict Confinement Notes](https://solarpush.github.io/region-to-share/#snap-limitations)
 
 ## What's New in v3.0 ("Full Capa")
 

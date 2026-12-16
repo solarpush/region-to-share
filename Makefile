@@ -10,7 +10,7 @@ SNAP_IMAGE        := ghcr.io/canonical/snapcraft:9_core24
 SNAP_TTY          := $(shell [ -t 0 ] && echo "-it")
 
 .PHONY: help deps cargo-sources build install run clean uninstall validate lint \
-        build-native test package-kde package-gnome package-snap install-kde install-gnome doctor
+        build-native test package-kde package-gnome package-snap package-flatpak install-kde install-gnome doctor set-version
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -26,6 +26,9 @@ test: ## Exécute tous les tests du workspace
 
 doctor: ## Exécute le diagnostic système (Wayland Portal v6, KDE, PipeWire, FFmpeg)
 	cargo run -p region-cli -- doctor
+
+set-version: ## Synchronise VERSION partout (ex: make set-version VERSION=3.0.1)
+	python3 scripts/set-version.py "$(VERSION)"
 
 # ── Composants KDE Plasma 6 & GNOME Shell ─────────────────────────────────────
 
@@ -59,13 +62,14 @@ package-snap: ## Construit le paquet .snap (core24) dans dist/ via Podman/Docker
 		--exclude='/.flatpak-builder' \
 		--exclude='/$(BUILDDIR)' \
 		--exclude='/dist' \
+		--exclude='/site' \
 		--exclude='/videos' \
 		--exclude='/parts' \
 		--exclude='/stage' \
 		--exclude='/prime' \
 		--exclude='/*.snap' \
 		./ $(SNAP_BUILDDIR)/
-	sed -i "s/^version:.*/version: '$(VERSION)'/" $(SNAP_BUILDDIR)/snapcraft.yaml
+	python3 $(SNAP_BUILDDIR)/scripts/set-version.py "$(VERSION)"
 	$(CONTAINER_RUNTIME) run --rm $(SNAP_TTY) \
 		--security-opt label=disable \
 		-v $(SNAP_BUILDDIR):/project \
@@ -96,6 +100,14 @@ install: ## Build + installe Flatpak en mode user
 	$(FLATPAK_BUILDER) --force-clean --user --install $(BUILDDIR) $(MANIFEST_LOCAL)
 	@rm -rf .flatpak-builder/build
 
+package-flatpak: ## Construit un bundle .flatpak installable manuellement dans dist/
+	mkdir -p dist
+	$(FLATPAK_BUILDER) --force-clean --user --repo=flatpak-repo $(BUILDDIR) $(MANIFEST_LOCAL)
+	flatpak build-bundle flatpak-repo dist/region-to-share-$(VERSION)-x86_64.flatpak $(APP_ID) \
+		--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+	@rm -rf .flatpak-builder/build flatpak-repo
+	@echo "✓ Created dist/region-to-share-$(VERSION)-x86_64.flatpak"
+
 build-deploy: ## Build avec le manifest de déploiement Flathub
 	$(FLATPAK_BUILDER) --force-clean $(BUILDDIR) $(MANIFEST_DEPLOY)
 	@rm -rf .flatpak-builder/build
@@ -117,7 +129,7 @@ lint: ## Vérifie le manifest de déploiement avec flatpak-builder-lint
 	flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest $(MANIFEST_DEPLOY)
 
 clean: ## Supprime builddir, cache Flatpak, build Snap temporaire et dist/
-	rm -rf $(BUILDDIR) .flatpak-builder dist
+	rm -rf $(BUILDDIR) .flatpak-builder flatpak-repo dist
 	rm -rf $(SNAP_BUILDDIR) 2>/dev/null || $(CONTAINER_RUNTIME) unshare rm -rf $(SNAP_BUILDDIR) || true
 
 uninstall: ## Désinstalle l'app Flatpak

@@ -9,8 +9,11 @@ use region_core::{
     AudioMode, ContainerFormat, HardwareEncoder, HudMode, PauseScreenMode, PortalSelectionStrategy,
     UiTheme, VideoCodec,
 };
-use region_platform::integrate::IntegrationStatus;
-use region_platform::{DesktopEnvironment, DisplayServer, PackageFormat};
+use region_platform::integrate::{
+    DOCS_FLATPAK_INTEGRATIONS_URL, DOCS_INTEGRATIONS_URL, DOCS_SNAP_LIMITATIONS_URL,
+    IntegrationStatus,
+};
+use region_platform::{app_version, open_external_url, DesktopEnvironment, DisplayServer, PackageFormat};
 use region_recorder::EncoderCapabilities;
 use rust_i18n::t;
 
@@ -496,6 +499,8 @@ pub fn render_settings_view(
         }
 
         SettingsTab::Integrations => {
+            let pkg = PackageFormat::detect();
+
             ui.label(
                 RichText::new(t!("settings.integrations_title"))
                     .strong()
@@ -509,124 +514,216 @@ pub fn render_settings_view(
             );
             ui.add_space(10.0);
 
-            ui.add_enabled_ui(!integration_busy, |ui| {
-                // KDE Plasma 6 row
-                ui.horizontal(|ui| {
-                    let kde_lbl = if integration_status.kde_installed {
-                        t!("settings.update_kde")
-                    } else {
-                        t!("settings.install_kde")
-                    };
+            match pkg {
+                PackageFormat::Native => {
+                    ui.add_enabled_ui(!integration_busy, |ui| {
+                        // KDE Plasma 6 row
+                        ui.horizontal(|ui| {
+                            let kde_lbl = if integration_status.kde_installed {
+                                t!("settings.update_kde")
+                            } else {
+                                t!("settings.install_kde")
+                            };
+                            if pill_button(
+                                ui,
+                                palette,
+                                Icon::Layers,
+                                &kde_lbl,
+                                true,
+                                palette.accent_share,
+                            )
+                            .clicked()
+                            {
+                                action = Some(SettingsAction::InstallKdePlasmoid);
+                            }
+
+                            status_badge(
+                                ui,
+                                palette,
+                                &if integration_status.kde_installed {
+                                    t!("settings.status_installed")
+                                } else {
+                                    t!("settings.status_not_installed")
+                                },
+                                if integration_status.kde_installed {
+                                    palette.accent_live
+                                } else {
+                                    palette.text_muted
+                                },
+                                false,
+                            );
+
+                            if integration_status.kde_installed
+                                && pill_button(
+                                    ui,
+                                    palette,
+                                    Icon::Trash,
+                                    &t!("settings.uninstall_kde"),
+                                    false,
+                                    palette.accent_record,
+                                )
+                                .clicked()
+                            {
+                                action = Some(SettingsAction::UninstallKdePlasmoid);
+                            }
+                        });
+
+                        ui.add_space(6.0);
+
+                        // GNOME Shell row
+                        ui.horizontal(|ui| {
+                            let gnome_lbl = if integration_status.gnome_installed {
+                                t!("settings.update_gnome")
+                            } else {
+                                t!("settings.install_gnome")
+                            };
+                            if pill_button(
+                                ui,
+                                palette,
+                                Icon::Sparkles,
+                                &gnome_lbl,
+                                false,
+                                palette.accent_purple,
+                            )
+                            .clicked()
+                            {
+                                action = Some(SettingsAction::InstallGnomeExtension);
+                            }
+
+                            status_badge(
+                                ui,
+                                palette,
+                                &if integration_status.gnome_installed {
+                                    t!("settings.status_installed")
+                                } else {
+                                    t!("settings.status_not_installed")
+                                },
+                                if integration_status.gnome_installed {
+                                    palette.accent_live
+                                } else {
+                                    palette.text_muted
+                                },
+                                false,
+                            );
+
+                            if integration_status.gnome_installed
+                                && pill_button(
+                                    ui,
+                                    palette,
+                                    Icon::Trash,
+                                    &t!("settings.uninstall_gnome"),
+                                    false,
+                                    palette.accent_record,
+                                )
+                                .clicked()
+                            {
+                                action = Some(SettingsAction::UninstallGnomeExtension);
+                            }
+                        });
+                    });
+
+                    if let Some(msg) = integration_feedback {
+                        ui.add_space(8.0);
+                        let is_err = msg.starts_with('✗');
+                        ui.label(
+                            RichText::new(msg).size(11.5).color(if is_err {
+                                palette.accent_warn
+                            } else {
+                                palette.accent_live
+                            }),
+                        );
+                    }
+
+                    ui.add_space(8.0);
                     if pill_button(
                         ui,
                         palette,
-                        Icon::Layers,
-                        &kde_lbl,
-                        true,
+                        Icon::Share,
+                        &t!("settings.open_integrations_docs"),
+                        false,
                         palette.accent_share,
                     )
                     .clicked()
+                        && open_external_url(DOCS_INTEGRATIONS_URL).is_err()
                     {
-                        action = Some(SettingsAction::InstallKdePlasmoid);
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(DOCS_INTEGRATIONS_URL));
                     }
+                }
 
-                    status_badge(
-                        ui,
-                        palette,
-                        &if integration_status.kde_installed {
-                            t!("settings.status_installed")
-                        } else {
-                            t!("settings.status_not_installed")
-                        },
-                        if integration_status.kde_installed {
-                            palette.accent_live
-                        } else {
-                            palette.text_muted
-                        },
-                        false,
-                    );
+                PackageFormat::Flatpak => {
+                    egui::Frame::none()
+                        .fill(palette.bg_elevated)
+                        .stroke(egui::Stroke::new(1.0_f32, palette.accent_share))
+                        .rounding(egui::Rounding::same(10.0))
+                        .inner_margin(egui::Margin::same(12.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(t!("settings.integrations_flatpak_title"))
+                                    .strong()
+                                    .size(13.0)
+                                    .color(palette.accent_share),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(t!("settings.integrations_flatpak_desc"))
+                                    .size(12.0)
+                                    .color(palette.text_secondary),
+                            );
+                            ui.add_space(10.0);
+                            if pill_button(
+                                ui,
+                                palette,
+                                Icon::Share,
+                                &t!("settings.open_flatpak_guide"),
+                                true,
+                                palette.accent_share,
+                            )
+                            .clicked()
+                                && open_external_url(DOCS_FLATPAK_INTEGRATIONS_URL).is_err()
+                            {
+                                ui.ctx()
+                                    .open_url(egui::OpenUrl::new_tab(DOCS_FLATPAK_INTEGRATIONS_URL));
+                            }
+                        });
+                }
 
-                    if integration_status.kde_installed
-                        && pill_button(
-                            ui,
-                            palette,
-                            Icon::Trash,
-                            &t!("settings.uninstall_kde"),
-                            false,
-                            palette.accent_record,
-                        )
-                        .clicked()
-                    {
-                        action = Some(SettingsAction::UninstallKdePlasmoid);
-                    }
-                });
-
-                ui.add_space(6.0);
-
-                // GNOME Shell row
-                ui.horizontal(|ui| {
-                    let gnome_lbl = if integration_status.gnome_installed {
-                        t!("settings.update_gnome")
-                    } else {
-                        t!("settings.install_gnome")
-                    };
-                    if pill_button(
-                        ui,
-                        palette,
-                        Icon::Sparkles,
-                        &gnome_lbl,
-                        false,
-                        palette.accent_purple,
-                    )
-                    .clicked()
-                    {
-                        action = Some(SettingsAction::InstallGnomeExtension);
-                    }
-
-                    status_badge(
-                        ui,
-                        palette,
-                        &if integration_status.gnome_installed {
-                            t!("settings.status_installed")
-                        } else {
-                            t!("settings.status_not_installed")
-                        },
-                        if integration_status.gnome_installed {
-                            palette.accent_live
-                        } else {
-                            palette.text_muted
-                        },
-                        false,
-                    );
-
-                    if integration_status.gnome_installed
-                        && pill_button(
-                            ui,
-                            palette,
-                            Icon::Trash,
-                            &t!("settings.uninstall_gnome"),
-                            false,
-                            palette.accent_record,
-                        )
-                        .clicked()
-                    {
-                        action = Some(SettingsAction::UninstallGnomeExtension);
-                    }
-                });
-            });
-
-            if let Some(msg) = integration_feedback {
-                ui.add_space(8.0);
-                let is_err = msg.starts_with('✗');
-                ui.label(
-                    RichText::new(msg)
-                        .size(11.5)
-                        .color(if is_err {
-                            palette.accent_warn
-                        } else {
-                            palette.accent_live
-                        }),
-                );
+                PackageFormat::Snap => {
+                    egui::Frame::none()
+                        .fill(palette.bg_elevated)
+                        .stroke(egui::Stroke::new(1.0_f32, palette.accent_warn))
+                        .rounding(egui::Rounding::same(10.0))
+                        .inner_margin(egui::Margin::same(12.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(t!("settings.integrations_snap_title"))
+                                    .strong()
+                                    .size(13.0)
+                                    .color(palette.accent_warn),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(t!("settings.integrations_snap_desc"))
+                                    .size(12.0)
+                                    .color(palette.text_secondary),
+                            );
+                            ui.add_space(10.0);
+                            if pill_button(
+                                ui,
+                                palette,
+                                Icon::Share,
+                                &t!("settings.open_snap_guide"),
+                                true,
+                                palette.accent_warn,
+                            )
+                            .clicked()
+                                && open_external_url(DOCS_SNAP_LIMITATIONS_URL).is_err()
+                            {
+                                ui.ctx()
+                                    .open_url(egui::OpenUrl::new_tab(DOCS_SNAP_LIMITATIONS_URL));
+                            }
+                        });
+                }
             }
 
             ui.add_space(10.0);
@@ -637,7 +734,7 @@ pub fn render_settings_view(
                     .size(12.0)
                     .color(palette.text_primary),
             );
-            let cmd = PackageFormat::detect().launch_command();
+            let cmd = pkg.launch_command();
             ui.label(
                 RichText::new(format!(
                     "• {cmd} share --native-portal\n• {cmd} record -o demo.mkv --fps 60\n• {cmd} toggle-record"
@@ -654,7 +751,7 @@ pub fn render_settings_view(
             let pkg = PackageFormat::detect();
 
             let rows = [
-                (t!("settings.diag_version").to_string(), format!("v{}", env!("CARGO_PKG_VERSION"))),
+                (t!("settings.diag_version").to_string(), format!("v{}", app_version())),
                 (t!("settings.diag_display").to_string(), ds.label().to_string()),
                 (t!("settings.diag_desktop").to_string(), de.label().to_string()),
                 (t!("settings.diag_package").to_string(), format!("{pkg:?}")),
