@@ -198,22 +198,29 @@ jobs:
             --transform='s,^\.,region-to-share,' \
             .
           python3 -c '
-          import yaml
+          import json, yaml
           with open("io.github.solarpush.RegionToShare.yml", "r", encoding="utf-8") as f:
               manifest = yaml.safe_load(f)
+          with open("cargo-sources.json", "r", encoding="utf-8") as f:
+              cargo_sources = json.load(f)
           manifest["modules"][-1]["sources"] = [
-              {"type": "archive", "path": "/tmp/region-to-share-src.tar.gz"},
-              "cargo-sources.json",
+              {
+                  "type": "archive",
+                  "archive-type": "tar-gzip",
+                  "path": "/tmp/region-to-share-src.tar.gz",
+                  "strip-components": 1,
+              },
+              *cargo_sources,
           ]
-          with open(".flatpak-ci.yml", "w", encoding="utf-8") as f:
-              yaml.safe_dump(manifest, f, sort_keys=False)
+          with open(".flatpak-ci.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
           '
           flatpak-builder --user --disable-rofiles-fuse --force-clean \
             --state-dir=/tmp/flatpak-state \
             --repo=/tmp/flatpak-repo \
             /tmp/flatpak-build \
-            .flatpak-ci.yml
-          rm -f .flatpak-ci.yml
+            .flatpak-ci.json
+          rm -f .flatpak-ci.json
           flatpak build-bundle /tmp/flatpak-repo "region-to-share-${VERSION}-x86_64.flatpak" io.github.solarpush.RegionToShare \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
           ls -lh "region-to-share-${VERSION}-x86_64.flatpak"
