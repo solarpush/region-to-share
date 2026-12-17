@@ -172,6 +172,9 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Install Rust toolchain (for cargo vendor)
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install Flatpak & Freedesktop SDK 25.08
         run: |
           sudo apt-get update
@@ -183,9 +186,10 @@ jobs:
             org.freedesktop.Sdk.Extension.rust-stable//25.08 \
             org.freedesktop.Sdk.Extension.llvm20//25.08
 
-      - name: Build & bundle .flatpak
+      - name: Vendor crates, build & bundle .flatpak
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
+          cargo vendor --locked cargo/vendor > /dev/null
           tar -czf /tmp/region-to-share-src.tar.gz \
             --exclude='./.git' \
             --exclude='./.flatpak-builder' \
@@ -197,20 +201,18 @@ jobs:
             --exclude='./videos' \
             --transform='s,^\.,region-to-share,' \
             .
+          rm -rf cargo/vendor
           python3 -c '
           import json, yaml
           with open("io.github.solarpush.RegionToShare.yml", "r", encoding="utf-8") as f:
               manifest = yaml.safe_load(f)
-          with open("cargo-sources.json", "r", encoding="utf-8") as f:
-              cargo_sources = json.load(f)
           manifest["modules"][-1]["sources"] = [
               {
                   "type": "archive",
                   "archive-type": "tar-gzip",
                   "path": "/tmp/region-to-share-src.tar.gz",
                   "strip-components": 1,
-              },
-              *cargo_sources,
+              }
           ]
           with open(".flatpak-ci.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, indent=2)
