@@ -313,6 +313,30 @@ impl AppPaths {
     }
 
     pub fn ipc_socket_path() -> PathBuf {
+        // 1. Inside Flatpak, `/run/user/$UID` is a per-instance tmpfs; only `/run/user/$UID/app/$FLATPAK_ID`
+        //    is shared across separate `flatpak run` invocations.
+        if let Ok(flatpak_id) = std::env::var("FLATPAK_ID") {
+            if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR") {
+                let app_dir = PathBuf::from(xdg).join("app").join(flatpak_id);
+                if app_dir.is_dir() || std::fs::create_dir_all(&app_dir).is_ok() {
+                    return app_dir.join("region-to-share.sock");
+                }
+            }
+        }
+
+        // 2. Inside Snap strict confinement, AppArmor blocks binding `/run/user/$UID/region-to-share.sock`;
+        //    use `/run/user/$UID/snap.<name>` (preserved in `SNAP_XDG_RUNTIME_DIR`) or Snap's shared `/tmp`.
+        if PackageFormat::detect() == PackageFormat::Snap {
+            if let Ok(snap_rt) = std::env::var("SNAP_XDG_RUNTIME_DIR") {
+                let p = PathBuf::from(snap_rt.trim());
+                if !snap_rt.trim().is_empty() && (p.is_dir() || std::fs::create_dir_all(&p).is_ok()) {
+                    return p.join("region-to-share.sock");
+                }
+            }
+            return std::env::temp_dir().join("region-to-share.sock");
+        }
+
+        // 3. Native host execution
         let dir = std::env::var("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::temp_dir());
