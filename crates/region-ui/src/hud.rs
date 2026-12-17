@@ -116,18 +116,28 @@ fn render_detached_pill(
     let size = hud_dimensions(state);
     let vp_id = ViewportId::from_hash_of("region_to_share_detached_hud");
 
+    let mut builder = ViewportBuilder::default()
+        .with_title("Region to Share Controls")
+        .with_app_id(region_platform::PackageFormat::detect().desktop_app_id())
+        .with_position(pos2(24.0, 24.0))
+        .with_inner_size(size)
+        .with_min_inner_size(size)
+        .with_max_inner_size(size)
+        .with_decorations(false)
+        .with_always_on_top()
+        .with_resizable(false)
+        .with_taskbar(false);
+    if let Some((w, h, rgba)) = crate::pause_screen::embedded_logo_rgba() {
+        builder = builder.with_icon(std::sync::Arc::new(egui::IconData {
+            rgba: rgba.clone(),
+            width: *w,
+            height: *h,
+        }));
+    }
+
     ctx.show_viewport_immediate(
         vp_id,
-        ViewportBuilder::default()
-            .with_title("Region to Share Controls")
-            .with_position(pos2(24.0, 24.0))
-            .with_inner_size(size)
-            .with_min_inner_size(size)
-            .with_max_inner_size(size)
-            .with_decorations(false)
-            .with_always_on_top()
-            .with_resizable(false)
-            .with_taskbar(false),
+        builder,
         |ctx, _class| {
             egui::CentralPanel::default()
                 .frame(

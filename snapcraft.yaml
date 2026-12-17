@@ -22,6 +22,7 @@ description: |
 
 grade: stable
 confinement: strict
+icon: images/region-to-share-512.png
 
 website: https://solarpush.github.io/region-to-share/
 issues: https://github.com/solarpush/region-to-share/issues
@@ -157,7 +158,7 @@ parts:
     override-pull: |
       craftctl default
       # Snapcraft ignores .snapignore; strip any host build/git artifacts
-      rm -rf target .git .flatpak-builder build-flatpak dist site videos
+      rm -rf target .git .flatpak-builder build-flatpak flatpak-repo dist site videos
     override-build: |
       # Bootstrap official Rust stable toolchain cleanly inside the build dir
       # (avoids Debian/Ubuntu apt rustup self-update bug and skips rust-docs/clippy/rustfmt)
@@ -189,7 +190,9 @@ parts:
 
       # CRITICAL: Fix XDG_RUNTIME_DIR for Wayland & PipeWire socket access
       # Snap sets XDG_RUNTIME_DIR to /run/user/<uid>/snap.<name> whereas Wayland
-      # and PipeWire sockets live at /run/user/<uid>/.
+      # and PipeWire sockets live at /run/user/<uid>/. Preserve the Snap-writable
+      # runtime directory in SNAP_XDG_RUNTIME_DIR so our Unix IPC socket stays AppArmor-allowed.
+      export SNAP_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
       REAL_XDG_RUNTIME_DIR="/run/user/$(id -u)"
 
       # Wayland detection (KDE, GNOME Wayland, Sway, Hyprland, COSMIC, etc.)
@@ -242,11 +245,14 @@ parts:
       export LIBVA_DRIVERS_PATH="$SNAP/usr/lib/x86_64-linux-gnu/dri:/var/lib/snapd/lib/gl/dri:/usr/lib/x86_64-linux-gnu/dri"
       export __EGL_VENDOR_LIBRARY_DIRS="$SNAP/usr/share/glvnd/egl_vendor.d:/var/lib/snapd/lib/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d"
 
-      # PipeWire - use snap's plugins and config, connect to host daemon
+      # PipeWire & PulseAudio - use snap's plugins and config, connect to host daemons
       export PIPEWIRE_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR"
       export SPA_PLUGIN_DIR="$SNAP/usr/lib/x86_64-linux-gnu/spa-0.2"
       export PIPEWIRE_MODULE_DIR="$SNAP/usr/lib/x86_64-linux-gnu/pipewire-0.3"
       export PIPEWIRE_CONFIG_DIR="$SNAP/usr/share/pipewire"
+      if [ -z "${PULSE_SERVER:-}" ] && [ -S "$REAL_XDG_RUNTIME_DIR/pulse/native" ]; then
+        export PULSE_SERVER="unix:$REAL_XDG_RUNTIME_DIR/pulse/native"
+      fi
 
       # D-Bus for Portal & panel integration communication
       export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$REAL_XDG_RUNTIME_DIR/bus}"
@@ -264,7 +270,7 @@ parts:
     source-type: local
     override-pull: |
       craftctl default
-      rm -rf target .git .flatpak-builder build-flatpak dist site videos
+      rm -rf target .git .flatpak-builder build-flatpak flatpak-repo dist site videos
     organize:
       region-to-share.desktop: usr/share/applications/region-to-share.desktop
       images/region-to-share-64.png: usr/share/icons/hicolor/64x64/apps/region-to-share.png

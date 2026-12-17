@@ -184,6 +184,22 @@ pub fn run_gui(
     let shared_status = Arc::new(RwLock::new(build_initial_status(&store)));
     let (ipc_tx, ipc_rx) = mpsc::unbounded_channel::<IpcCommand>();
 
+    let app_id = PackageFormat::detect().desktop_app_id();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size(HUB_WINDOW_SIZE)
+        .with_min_inner_size(HUB_WINDOW_SIZE)
+        .with_max_inner_size(HUB_WINDOW_SIZE)
+        .with_title(&store.config.display.window_title)
+        .with_app_id(app_id)
+        .with_resizable(false);
+    if let Some((w, h, rgba)) = crate::pause_screen::embedded_logo_rgba() {
+        viewport = viewport.with_icon(Arc::new(egui::IconData {
+            rgba: rgba.clone(),
+            width: *w,
+            height: *h,
+        }));
+    }
+
     let options = eframe::NativeOptions {
         // On Wayland, EGL vsync (`SwapInterval::Wait(1)`) blocks the main UI thread
         // indefinitely inside `eglSwapBuffers()` waiting for `wl_surface.frame` whenever
@@ -192,12 +208,7 @@ pub fn run_gui(
         // Wayland compositors always composite tear-free (mailbox), so disabling EGL vsync
         // on Wayland prevents the deadlock while keeping the mirror live in the background.
         vsync: !DisplayServer::detect().is_wayland(),
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size(HUB_WINDOW_SIZE)
-            .with_min_inner_size(HUB_WINDOW_SIZE)
-            .with_max_inner_size(HUB_WINDOW_SIZE)
-            .with_title(&store.config.display.window_title)
-            .with_resizable(false),
+        viewport,
         ..Default::default()
     };
 

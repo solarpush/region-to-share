@@ -6,5 +6,6 @@ Exec=region-to-share
 Icon=io.github.solarpush.RegionToShare
 Terminal=false
 Type=Application
+StartupWMClass=io.github.solarpush.RegionToShare
 Categories=Utility;Graphics;AudioVideo;Network;
 Keywords=screen;share;region;record;webcam;virtual-camera;pipewire;wayland;video;meeting;conference;ultrawide;widescreen;multi-monitor;zoom;teams;discord;google-meet;screenshare;capture;21:9;32:9;

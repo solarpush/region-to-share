@@ -6,5 +6,6 @@ Exec=region-to-share
 Icon=${SNAP}/usr/share/pixmaps/region-to-share.png
 Terminal=false
 Type=Application
+StartupWMClass=region-to-share_region-to-share
 Categories=Utility;Graphics;AudioVideo;Network;
 Keywords=screen;share;region;record;webcam;virtual-camera;pipewire;wayland;video;meeting;conference;ultrawide;widescreen;multi-monitor;zoom;teams;discord;google-meet;screenshare;capture;21:9;32:9;
