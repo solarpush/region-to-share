@@ -185,6 +185,33 @@ impl PackageFormat {
     pub fn supports_dbus_panel_extensions(self) -> bool {
         matches!(self, Self::Native | Self::Flatpak)
     }
+
+    /// Return the Wayland `xdg_toplevel` `app_id` matching the installed `.desktop` filename
+    /// so KDE Plasma (KWin) and GNOME Shell (Mutter) resolve the real app icon instead of a generic Wayland 'W'.
+    pub fn desktop_app_id(self) -> &'static str {
+        match self {
+            // snapd always exports `<snap>_<app>.desktop` in `/var/lib/snapd/desktop/applications/`
+            Self::Snap => "region-to-share_region-to-share",
+            // Flatpak always exports `<app-id>.desktop`
+            Self::Flatpak => "io.github.solarpush.RegionToShare",
+            Self::Native => {
+                if let Some(data) = dirs::data_local_dir() {
+                    let rdns = data.join("applications/io.github.solarpush.RegionToShare.desktop");
+                    let legacy = data.join("applications/region-to-share.desktop");
+                    if !rdns.exists() && legacy.exists() {
+                        return "region-to-share";
+                    }
+                }
+                if !Path::new("/usr/share/applications/io.github.solarpush.RegionToShare.desktop")
+                    .exists()
+                    && Path::new("/usr/share/applications/region-to-share.desktop").exists()
+                {
+                    return "region-to-share";
+                }
+                "io.github.solarpush.RegionToShare"
+            }
+        }
+    }
 }
 
 /// Return the effective runtime application version (prefers `SNAP_VERSION` inside Snap, otherwise `CARGO_PKG_VERSION`).
